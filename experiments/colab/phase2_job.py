@@ -24,8 +24,10 @@ VM_CLAIM = Path('/content/.ariadne_phase2_owner.json')
 
 
 def validate_request(mode, gpu, calibration_run, calibration_sha256):
-    if mode not in {'calibration', 'sft'} or gpu not in {'A100', 'L4'} or mode == 'sft' and gpu != 'A100':
-        raise ValueError('explicit A100/L4 calibration or A100 SFT required')
+    if mode not in {'calibration', 'sft', 'l4_test'} or gpu not in {'A100', 'L4'} or mode == 'l4_test' and gpu != 'L4':
+        raise ValueError('explicit A100/L4 required; integrated L4 test requires L4')
+    if mode != 'sft' and (calibration_run is not None or calibration_sha256 is not None):
+        raise ValueError('calibration/test creates its own Base protocol; no prior reference allowed')
     if mode == 'sft':
         path = Path(calibration_run or '')
         if (not calibration_run or path.parent != DRIVE_PARENT or '..' in path.parts
@@ -165,14 +167,21 @@ def resource_probe(root):
     runner.resource_gate(root)
 
 
+def native_gate(root, drive_run, licenses):
+    args = [root / '.venv/bin/python', Path(__file__).resolve(), '--action', 'native-gate',
+            '--run-id', root.name.removeprefix('ariadne_paired_'), '--drive-run', drive_run]
+    for item in licenses:
+        args += ['--allow-license', item]
+    job.command(root, 'native_sft_gate', args, timeout=1800)
+
+
 def import_calibration(root, drive_run, expected_sha):
     from phase2_archive import inspect_archive, restore_archive
     drive_run = Path(drive_run)
     terminal = read(drive_run / 'supervisor_exit.json')
     receipt = read(drive_run / 'latest_archive.json')
-    required_stages = ['snapshot_inputs', 'setup', 'calibration', 'seal', 'resource']
     if (terminal.get('status') != 'succeeded' or terminal.get('exit_code') != 0
-            or terminal.get('completed_stages') != required_stages or terminal.get('drive_run') != str(drive_run)
+            or terminal.get('drive_run') != str(drive_run)
             or terminal.get('persistence_status') != 'persisted' or terminal.get('unpublished_checkpoints') != []
             or receipt.get('sha256') != expected_sha
             or receipt.get('relative_path') != 'artifacts/' + expected_sha + '.zip'):
@@ -191,7 +200,12 @@ def import_calibration(root, drive_run, expected_sha):
     old = outputs(original)
     request = read(original / 'evidence/phase2_request.json')
     old_state = read(original / 'evidence/supervisor.json')
-    if (request.get('mode') != 'calibration' or request.get('drive_run') != str(drive_run)
+    required_stages = ['snapshot_inputs', 'setup', 'calibration', 'seal', 'resource']
+    if request.get('mode') == 'l4_test':
+        required_stages = ['snapshot_inputs', 'setup', 'calibration', 'seal', 'prepare', 'resource', 'native_gate']
+    if (request.get('mode') not in {'calibration', 'l4_test'} or request.get('drive_run') != str(drive_run)
+            or terminal.get('completed_stages') != required_stages
+            or request.get('mode') == 'l4_test' and request.get('expected_gpu') != 'L4'
             or request.get('run_id') != original.name.removeprefix('ariadne_paired_')
             or request.get('expected_gpu') not in {'A100', 'L4'}
             or read(drive_run / 'OWNER.json') != {'run_id': request['run_id'],
@@ -283,8 +297,14 @@ def stage_plan(root, mode, gpu, licenses, calibration_run=None, calibration_sha2
     if mode == 'calibration':
         return result + [('calibration', lambda: calibrate(root)), ('seal', lambda: seal(root)),
                          ('resource', lambda: resource_probe(root))]
+    if mode == 'l4_test':
+        return result + [('calibration', lambda: calibrate(root)), ('seal', lambda: seal(root)),
+                         ('prepare', lambda: prepare(root, licenses)), ('resource', lambda: resource_probe(root)),
+                         ('native_gate', lambda: native_gate(root, drive_run, licenses))]
     result += [('import_calibration', lambda: import_calibration(root, calibration_run, calibration_sha256)),
                ('prepare', lambda: prepare(root, licenses)), ('resource', lambda: resource_probe(root))]
+    if gpu == 'L4':
+        result.append(('native_gate', lambda: native_gate(root, drive_run, licenses)))
     for arm in ('base', 'short', 'long'):
         if arm != 'base':
             result.append(('train_' + arm, lambda arm=arm: job.train(root, arm)))
@@ -384,6 +404,8 @@ def supervise(root, drive_run, mode, gpu, licenses, calibration_run=None, calibr
     finally:
         signal.alarm(0)
         problems = runner.unpublished_checkpoints(root, drive_run)
+        from native_sft_gate import unpublished
+        problems += unpublished(root, drive_run)
         workers = unconfirmed_workers(root)
         state.update(exit_code=code, finished_unix=time.time(), unpublished_checkpoints=problems,
                      unconfirmed_workers=workers, persistence_status='pending')
@@ -422,6 +444,12 @@ def status(root):
     path = outputs(root) / 'calibration_assessment.json'
     if path.exists():
         result['calibration'] = read(path)
+    gate = root / 'evidence/native_sft_gate.json'
+    if gate.exists():
+        try:
+            result['native_sft_gate'] = read(gate)
+        except (OSError, ValueError):
+            result['native_sft_gate'] = {'status': 'write_in_progress'}
     if (root / 'evidence/supervisor_exit.json').exists():
         result['runner_liveness'] = {'status': 'terminal'}
     elif result.get('tmux_start', {}).get('status') == 'start_failed':
@@ -480,9 +508,9 @@ def _start_claimed(root, drive_run, mode, gpu, licenses, calibration_run, calibr
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument('--action', choices=['start', 'supervise', 'status', 'capture', 'snapshot-inputs', 'publish-archive', 'eval-outcome'], required=True)
+    p.add_argument('--action', choices=['start', 'supervise', 'status', 'capture', 'snapshot-inputs', 'publish-archive', 'eval-outcome', 'native-gate'], required=True)
     p.add_argument('--run-id', required=True)
-    p.add_argument('--mode', choices=['calibration', 'sft'], default='calibration')
+    p.add_argument('--mode', choices=['calibration', 'sft', 'l4_test'], default='calibration')
     p.add_argument('--expected-gpu', choices=['A100', 'L4'], default='A100')
     p.add_argument('--drive-run', type=Path)
     p.add_argument('--calibration-run', type=Path)
@@ -514,6 +542,12 @@ def main():
         if not a.suite or not a.arm:
             p.error('outcome requires exact suite and arm')
         evaluate_outcome(root, a.suite, a.arm)
+    elif a.action == 'native-gate':
+        from native_sft_gate import run_gate
+        result = run_gate(root, a.drive_run, a.allow_license)
+        if result.get('status') != 'passed':
+            raise ValueError('native SWIFT training/dev/best/reload gate did not pass')
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         print(runner.tmux(['capture-pane', '-p', '-t', 'ariadne-phase2-' + a.run_id + ':train', '-S', '-100'], check=True).stdout)
 

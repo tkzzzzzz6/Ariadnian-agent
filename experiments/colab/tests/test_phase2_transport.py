@@ -71,7 +71,8 @@ class Phase2TransportTests(unittest.TestCase):
                      "experiments/ms_swift/gemma_eval/model_weights.lock.json"):
             put(repo, name)
         for name in ("bundle", "paired_bundle", "remote_job", "paired_job", "training_audit", "best_checkpoint",
-                     "tmux_runner", "evaluation_outcome", "phase2_bundle", "phase2_archive", "phase2_job", "phase2_notebook"):
+                     "tmux_runner", "evaluation_outcome", "phase2_bundle", "phase2_archive", "phase2_job", "phase2_notebook", "native_sft_gate",
+                     "phase2_material", "notebook_lifecycle", "notebook_runtime"):
             put(repo, "experiments/colab/" + name + ".py", b"# fixture\n")
         for name in ("model.lock.json", "config.json", "generation_config.json", "processor_config.json", "tokenizer.json", "tokenizer_config.json"):
             put(repo, "experiments/ms_swift/.cache/model_assets/gemma4-e2b/" + name)

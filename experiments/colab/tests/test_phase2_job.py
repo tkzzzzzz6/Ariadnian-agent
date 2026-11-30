@@ -29,11 +29,35 @@ class Phase2JobTests(unittest.TestCase):
                 remote_job.check_gpu(Path(tmp), expected_gpu='L4')
             self.assertEqual(json.loads((Path(tmp)/'evidence/gpu.json').read_text())['expected'], 'one NVIDIA L4')
 
-    def test_unknown_gpu_and_l4_sft_are_rejected(self):
+    def test_unknown_gpu_and_mismatched_l4_test_are_rejected(self):
         from phase2_job import validate_request
-        for mode, gpu in [('calibration', 'H100'), ('sft', 'L4')]:
+        for mode, gpu in [('calibration', 'H100'), ('l4_test', 'A100')]:
             with self.assertRaises(ValueError):
                 validate_request(mode, gpu, None, None)
+
+    def test_l4_sft_requires_reference_but_l4_test_calibrates_itself(self):
+        from phase2_job import validate_request
+        validate_request('l4_test','L4',None,None)
+        validate_request('sft','L4','/content/drive/MyDrive/Ariadne/experiments/calibrated','a'*64)
+        with self.assertRaises(ValueError):validate_request('sft','L4',None,None)
+
+    def test_l4_native_gate_failure_prevents_formal_training(self):
+        import phase2_job as p
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);marker=root/'formal_training_started'
+            with patch.object(p,'snapshot_inputs'),patch.object(p,'setup'),patch.object(p,'import_calibration'), \
+                 patch.object(p,'prepare'),patch.object(p,'resource_probe'), \
+                 patch.object(p,'native_gate',side_effect=ValueError('realSWIFT OOM')), \
+                 patch.object(p.job,'train',side_effect=lambda *a:marker.touch()):
+                with self.assertRaisesRegex(ValueError,'OOM'):
+                    for name,action in p.stage_plan(root,'sft','L4',[],Path(tmp)/'calibration','a'*64):action()
+            self.assertFalse(marker.exists())
+
+    def test_l4_test_only_verifies_native_training_without_formal_benchmark(self):
+        from phase2_job import stage_plan
+        names=[name for name,_ in stage_plan(Path('/fixture'),'l4_test','L4',[])]
+        self.assertEqual(names,['snapshot_inputs','setup','calibration','seal','prepare','resource','native_gate'])
+        self.assertFalse(any(x.startswith('train_') or x.startswith('eval_') for x in names))
 
     def test_sft_requires_exact_calibration_reference(self):
         from phase2_job import validate_request
@@ -75,10 +99,12 @@ class Phase2JobTests(unittest.TestCase):
             (root/'evidence/supervisor.json').write_text(json.dumps({'stage':'calibration','stage_names':['setup','calibration'],
                 'total_stages':2,'completed_stages':['setup'],'status':'running'}))
             (root/'evidence/runner.log').write_text('real log\n')
+            (root/'evidence/native_sft_gate.json').write_text(json.dumps({'status':'passed','best_step':1}))
             observed=status(root)
             self.assertEqual(observed['supervisor']['total_stages'],2)
             self.assertEqual(observed['supervisor']['completed_stages'],['setup'])
             self.assertEqual(observed['recent_log'],'real log\n')
+            self.assertEqual(observed['native_sft_gate']['status'],'passed')
 
     def test_vm_claim_is_exclusive_across_distinct_runs(self):
         from phase2_job import claim_runtime
@@ -93,7 +119,7 @@ class Phase2JobTests(unittest.TestCase):
                 claim_runtime(base/'ariadne_paired_two',base/'drive_two',claim)
             self.assertEqual(claim.read_bytes(),before)
 
-    def calibration_fixture(self, base, *, failed=False):
+    def calibration_fixture(self, base, *, failed=False, mode='calibration'):
         import phase2_job as p
         root=base/'ariadne_paired_new'; old=base/'ariadne_paired_old'; drive=base/'drive'
         for x in (root,old,drive): x.mkdir()
@@ -106,9 +132,11 @@ class Phase2JobTests(unittest.TestCase):
         terminal={'status':'failed' if failed else 'succeeded','exit_code':1 if failed else 0,
             'persistence_status':'persisted','unpublished_checkpoints':[], 'drive_run':str(drive),
             'completed_stages':['snapshot_inputs','setup','calibration','seal','resource']}
+        if mode == 'l4_test':
+            terminal['completed_stages']=['snapshot_inputs','setup','calibration','seal','prepare','resource','native_gate']
         for target in (old/'evidence/supervisor.json',drive/'supervisor_exit.json'):
             target.write_text(json.dumps(terminal))
-        (old/'evidence/phase2_request.json').write_text(json.dumps({'mode':'calibration','expected_gpu':'A100',
+        (old/'evidence/phase2_request.json').write_text(json.dumps({'mode':mode,'expected_gpu':'L4' if mode=='l4_test' else 'A100',
             'run_id':'old','drive_run':str(drive)}))
         (old/'evidence/resource_summary.json').write_text(json.dumps({'points':[
             {'kind':kind,'length':length,'process_status':'succeeded','result_status':'succeeded'}
@@ -142,6 +170,29 @@ class Phase2JobTests(unittest.TestCase):
             with patch('phase2_archive.inspect_archive',return_value={'original_root':str(old),'files':{}}),patch.object(p,'module'):
                 with self.assertRaises(ValueError):
                     p.import_calibration(root,drive,sha)
+            self.assertFalse((p.outputs(root)/'calibration_import.json').exists())
+
+    def test_l4_test_archive_can_supply_calibration_after_exact_seven_stages(self):
+        import phase2_job as p
+        with tempfile.TemporaryDirectory() as tmp:
+            root,old,drive,sha,sealed=self.calibration_fixture(Path(tmp),mode='l4_test')
+            def child(root_,name,package,args,timeout=300):
+                destination=Path(args[args.index('--output')+1])
+                if name.endswith('assess'):destination.write_text('{}')
+                else:
+                    destination.mkdir();(destination/'confirmation.seal.json').write_text(json.dumps(sealed))
+            with patch('phase2_archive.inspect_archive',return_value={'original_root':str(old),'files':{}}),patch.object(p,'module',side_effect=child):
+                p.import_calibration(root,drive,sha)
+            self.assertTrue((p.outputs(root)/'calibration_import.json').exists())
+
+    def test_l4_test_archive_with_skipped_native_stage_cannot_enter_sft(self):
+        import phase2_job as p
+        with tempfile.TemporaryDirectory() as tmp:
+            root,old,drive,sha,sealed=self.calibration_fixture(Path(tmp),mode='l4_test')
+            for target in (old/'evidence/supervisor.json',drive/'supervisor_exit.json'):
+                value=json.loads(target.read_text());value['completed_stages'].pop();target.write_text(json.dumps(value))
+            with patch('phase2_archive.inspect_archive',return_value={'original_root':str(old),'files':{}}),patch.object(p,'module'):
+                with self.assertRaises(ValueError):p.import_calibration(root,drive,sha)
             self.assertFalse((p.outputs(root)/'calibration_import.json').exists())
 
     def test_complete_failed_case_validation_runs_in_training_python(self):
