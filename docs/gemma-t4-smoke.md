@@ -2,6 +2,8 @@
 
 当前只想确认T4能否训练、保存和重载时，使用这个入口。它按顺序执行，不经过正式长文实验的校准、跨VM恢复和多阶段supervisor。原8K BF16长短对照仍保留在[完整实验工作流](gemma-phase2-hub-workflow.md)。
 
+打开[私人Drive上的T4简版notebook](https://colab.research.google.com/drive/13XROg0Zxhe-xuplbCjewqntgTwuoIuUe)，按格顺序执行。固定源码为`8e255a81b5a1c1b2c4dd3b5a0737c9e1e5688f41`；[交付核验记录](../experiments/results/issue15_t4_simple_20261130/README.md)区分CPU验证与尚待运行的T4测试。
+
 ## 配置只改一个文件
 
 训练参数集中在[configs/t4_smoke.json](../experiments/colab/configs/t4_smoke.json)，硬件检查读取dtype，不按显卡名称选择分支。

@@ -1,0 +1,78 @@
+{
+  "schema_version": "t4-simple-smoke-delivery-v1",
+  "date": "2026-11-30",
+  "issue": 15,
+  "pr": 16,
+  "code_revision": "8e255a81b5a1c1b2c4dd3b5a0737c9e1e5688f41",
+  "configuration": {
+    "path": "experiments/colab/configs/t4_smoke.json",
+    "sha256": "1f6b511cee18f46d01dd24b07b9f14638d4ed84b557583b09f79b391236bfeb3"
+  },
+  "inputs": {
+    "sha256": "a7bf6600746318550ef1f3e23449df609552fa97417930e0210a08595b4cd3e3",
+    "bytes": 5556059,
+    "files": 11,
+    "drive_file_id": "11JKcHig63wUM1yJDeVQ3kGvBZpFSkU9_",
+    "drive_path": "MyDrive/Ariadne/experiments/issue15_calibration_data_v2_20261128/t4_simple_inputs_20261130_v1.zip",
+    "shared": false,
+    "cloud_readback_byte_equal": true,
+    "train": 8,
+    "dev": 2,
+    "approval_scope": "Original 10 approved fictional engineering samples; internal smoke only"
+  },
+  "notebook": {
+    "path": "experiments/colab/notebooks/gemma4_t4_simple_20261130_v1.ipynb",
+    "url": "https://colab.research.google.com/drive/13XROg0Zxhe-xuplbCjewqntgTwuoIuUe",
+    "bytes": 7491,
+    "sha256": "928b6873bcfbe28d4821fe0e084bf8b4ab70401897954cdaa04b6162efc44723",
+    "code_lines": 45,
+    "cell_count": 14,
+    "shared": false,
+    "cloud_readback_byte_equal": true,
+    "executed": false
+  },
+  "public_clone": {
+    "revision": "8e255a81b5a1c1b2c4dd3b5a0737c9e1e5688f41",
+    "verified_files": 14
+  },
+  "local_plan": {
+    "training_ready": true,
+    "blockers": [],
+    "recipe_sha256": "f71a0ae7d96db30956005e88cce879ae49272ba4cff00ee5626620c3e9c0df69",
+    "plan_sha256": "b5435d897d78edf5ab18b50847880f574c1798ccf4ea1c0851cf9a9a8fc9ca68",
+    "fp16": "false",
+    "bf16": "false",
+    "executed": false
+  },
+  "validation": {
+    "npm_test": {
+      "backend": 280,
+      "experiments_before_review_fixes": 615,
+      "frontend": 74,
+      "typecheck": true
+    },
+    "final_experiment_tests": {
+      "passed": 631,
+      "skipped": 4,
+      "subtests_passed": 231,
+      "javascript_passed": 13
+    },
+    "targeted": 94,
+    "last_flush_notebook_targeted": 2,
+    "vite_build": true,
+    "independent_review_important_remaining": 0
+  },
+  "gpu_execution": {
+    "executed": false,
+    "owned_runtime_created": false,
+    "existing_runtimes_modified": false,
+    "quality_improvement_measured": false,
+    "next_step": "User runs the Drive notebook on their allocated T4 and authorizes Drive interactively."
+  },
+  "boundaries": {
+    "cpt_executed": false,
+    "public_data_release": false,
+    "hf_materials_published": false,
+    "formal_long_context_comparison_modified": false
+  }
+}
