@@ -55,3 +55,4 @@ Files: 新notebooks、docs、聚合delivery manifest；删除五个被替代旧�
 - Ruling: HF服务端403拒绝当前账号建仓；保留旧入口，交付dataset_revision=None的显式阻塞模板，不冒认HF版本。代价是补齐外部权限后才能运行及清理旧入口。
 - Ruling: unassign的SDK异常不能证明请求未发送，一律unknown且不重发，保留claim供服务端核验。代价是丢失响应时须人工确认资源状态。
 - Final verification: 全实验484 passed、3 skipped、175 subtests；npm test后端280和前端74、Vite/offline fixture均通过；WSL阶段守卫21项通过。五份旧Drive原文/输出备份已上传并完整云端读回（44,270B），尚未删除旧入口。
+- Delivery: 固定已推送源码02f66b4b7fd87141ecd44c08ef9a3b275a1593f5，公开全新clone核对54份Git blob通过；4份48行的待HF模板已上传私人Drive并逐字节读回。发布锁的dataset_revision明确为null，旧入口及历史产物保留。HF写权限仍为外部前提，未申请GPU或执行CPT。

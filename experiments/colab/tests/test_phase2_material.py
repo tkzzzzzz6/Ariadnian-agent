@@ -358,5 +358,3 @@ class Phase2MaterialTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.require("materialize")(source, material, self.base / "malformed", provenance=self.provenance())
         self.assertFalse((self.base / "malformed").exists())
-
-
