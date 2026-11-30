@@ -94,3 +94,21 @@ def test_timeout_kills_owned_children_after_wrapper_has_exited(monkeypatch):
     assert result == {"forced": True, "group_alive_after_cleanup": False}
     assert int(profile.signal.SIGTERM) in signals and 9 in signals
     proc.wait.assert_called_once()
+
+def test_optional_echo_shows_native_logs_while_preserving_original_files(tmp_path,monkeypatch,capsys):
+    from cpt import launch
+    plan=tmp_path/'plan.json';plan.write_text('{}')
+    monkeypatch.setattr(launch,'launch',Mock(return_value={'training_ready':True,'blockers':[]}))
+    monkeypatch.setattr(profile,'inventory',lambda:{})
+    monkeypatch.setattr(profile.platform,'system',lambda:'Linux')
+    monkeypatch.setattr(profile,'gpu_sample',lambda **kwargs:{'gpus':[],'error':None})
+    def child(*args,**kwargs):
+        kwargs['stdout'].write(b'loss=0.5\n');kwargs['stdout'].flush()
+        kwargs['stderr'].write(b'native warning\n');kwargs['stderr'].flush()
+        return Mock(poll=Mock(return_value=0),returncode=0)
+    monkeypatch.setattr(profile.subprocess,'Popen',child)
+    result=profile.profile_training(plan,tmp_path/'out',execute=True,echo=True)
+    output=capsys.readouterr()
+    assert result['status']=='process_exited'
+    assert 'loss=0.5' in output.out and 'native warning' in output.err
+    assert (tmp_path/'out/training.stdout.log').read_bytes()==b'loss=0.5\n'

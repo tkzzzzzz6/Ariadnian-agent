@@ -310,7 +310,7 @@ Gemma 4 E2B 的[配对 SFT 操作入口](docs/gemma-sft-best-tmux.md)提供 tmux
 
 [下一阶段准备](docs/gemma-eval-calibration-data-v2.md)扩充至128/32配对数据，新增独立开发/确认分区、固定Base格式校准和来源封存守卫；[可视化](experiments/results/issue15_20261128/report.html)记录准备时的分布与来源缺额。新增内容已于2026-11-30获实际人工批准，两臂本地训练导出通过；[新Colab notebook入口](docs/gemma-phase2-colab-notebooks.md)提供网页进度、接回观察和Drive持久化。实际GPU校准、训练及确认状态单独记录，准备通过不代表模型收益。
 
-[自动GPU试跑入口](docs/gemma-phase2-hub-workflow.md#自动识别与推荐)可识别当前分配的A100/L4，显示固定8K BF16 LoRA配置，校准和资源验证后执行两步原生SFT；设备或显存不合适时停止，不自动改配方。HF材料未发布时允许先查看推荐，数据下载和训练继续阻塞。
+[T4简单试跑](docs/gemma-t4-smoke.md)将参数集中到一个配方，使用已批准10条小样本、NF4 QLoRA和显式FP32计算，前台两步训练、原生日志、best保存及重载；原始数据使用私人Drive，不依赖HF数据仓库发布。它只验证工程流程。需要长文研究时再使用[完整A100/L4自动入口](docs/gemma-phase2-hub-workflow.md#自动识别与推荐)，保留固定8K BF16校准及对照协议。
 
 最新生成器支持HF官方网页设备码登录：没有有效Colab Secret时，在网页授权后继续读取固定私有材料版本；登录临时缓存随后清理，不复制控制端发布凭据。见[认证与权限说明](docs/gemma-phase2-hub-workflow.md#hf网页设备码授权)。
 

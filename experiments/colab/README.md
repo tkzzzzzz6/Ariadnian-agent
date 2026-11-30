@@ -1,4 +1,6 @@
-# Colab A100 SFT 短程验证
+# Colab SFT 试跑
+
+当前推荐先用[T4简单试跑](../../docs/gemma-t4-smoke.md)：一个集中配方、10条已批准工程样本、前台两步QLoRA、原生日志和Drive best。它复用核心准入与有界训练，不经过完整校准/恢复链。历史完整实验说明和入口继续保留。
 
 配对40组内部预实验的新入口为 [best + tmux 工作流](../../docs/gemma-sft-best-tmux.md)：
 `paired_bundle.py`、`tmux_runner.py` 和 `sft_notebook.py`。以下是原10条工程 smoke 的历史入口，不能当作40组实验完成记录。

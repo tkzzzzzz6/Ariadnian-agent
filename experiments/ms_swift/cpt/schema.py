@@ -135,12 +135,20 @@ def validate_recipe(recipe: dict) -> None:
         raise ValueError(f"trainer must be pinned to ms-swift {SWIFT_VERSION}")
     if recipe["method"] not in METHODS:
         raise ValueError("unsupported training method")
+    parameters = _object(recipe["parameters"], "recipe.parameters")
     fixed = dict(FIXED_PARAMETERS)
     if recipe["method"].startswith("sft_"):
         fixed.update(use_chat_template=True, loss_scale="default")
     if recipe["method"].endswith("qlora"):
         fixed.update(QUANT_PARAMETERS)
-    parameters = _object(recipe["parameters"], "recipe.parameters")
+        # 显式工程配方可选择较旧 CUDA GPU 支持的精度；正式默认仍为 BF16。
+        # 两处精度必须一致，不能依赖运行时自动回退改变量化计算。
+        if parameters.get("torch_dtype") in ("float16", "float32"):
+            fixed.update(torch_dtype=parameters["torch_dtype"],
+                         bnb_4bit_compute_dtype=parameters["torch_dtype"])
+        if parameters.get("torch_dtype") == "float32":
+            # 固定 SWIFT 默认会给 FP32 权重启用 FP16 混合精度，必须显式关闭。
+            fixed.update(fp16=False, bf16=False)
     _keys(parameters, REQUIRED_PARAMETERS | set(fixed), ALLOWED_PARAMETERS | set(fixed), "recipe.parameters")
     for name, required in fixed.items():
         actual = parameters[name]

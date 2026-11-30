@@ -174,6 +174,7 @@ def _adapter_provenance(directory, recipe):
 def _quant_environment(recipe):
     if not recipe["method"].endswith("qlora"):
         return None
+    validate_recipe(recipe)
     try:
         actual = importlib.metadata.version("bitsandbytes")
     except importlib.metadata.PackageNotFoundError as exc:
@@ -185,21 +186,26 @@ def _quant_environment(recipe):
     if not hasattr(bnb.nn, "Linear4bit"):
         raise ValueError("bitsandbytes Linear4bit runtime is unavailable")
     import torch
+    compute_dtype = recipe["parameters"]["bnb_4bit_compute_dtype"]
     # Small real CUDA extension probe, not a model/long-sequence memory test.
     # Merely importing bitsandbytes can succeed even when its CUDA backend cannot.
     with torch.no_grad():
-        probe = torch.linspace(-1, 1, 4096, device="cuda", dtype=torch.bfloat16)
+        probe = torch.linspace(-1, 1, 4096, device="cuda", dtype=getattr(torch, compute_dtype))
         packed, state = bnb.functional.quantize_4bit(probe, quant_type="nf4", compress_statistics=True)
         restored = bnb.functional.dequantize_4bit(packed, quant_state=state)
         torch.cuda.synchronize()
         if restored.shape != probe.shape or not bool(torch.isfinite(restored).all().item()):
             raise ValueError("bitsandbytes NF4 CUDA kernel smoke check failed")
-    return {"bitsandbytes": actual, "quantization": "NF4 double quant; BF16 compute",
+    label = {"bfloat16": "BF16", "float16": "FP16", "float32": "FP32"}[compute_dtype]
+    return {"bitsandbytes": actual, "quantization": f"NF4 double quant; {label} compute",
+            "compute_dtype": compute_dtype,
             "quantization_kernel_smoke_verified": True,
             "note": "Embeddings/PLE/lm_head are not assumed to be 4-bit; inspect actual loaded modules during profiling."}
 
 
-def _environment():
+def _environment(torch_dtype="bfloat16"):
+    if torch_dtype not in ("bfloat16", "float16", "float32"):
+        raise ValueError("unsupported training torch_dtype")
     if platform.system() != "Linux":
         raise ValueError("training requires the separate Linux CUDA training environment; planning works on Windows")
     versions = {}
@@ -213,11 +219,23 @@ def _environment():
             raise ValueError(f"training dependency mismatch: {name} expected {expected}, found {actual}")
         versions[name] = actual
     import torch
-    if (not torch.cuda.is_available() or torch.cuda.get_device_capability(0)[0] < 8
-            or not torch.cuda.is_bf16_supported(including_emulation=False)):
-        raise ValueError("this bf16 recipe requires a CUDA GPU with native BF16 support")
+    if torch_dtype == "bfloat16":
+        if (not torch.cuda.is_available() or torch.cuda.get_device_capability(0)[0] < 8
+                or not torch.cuda.is_bf16_supported(including_emulation=False)):
+            raise ValueError("this bf16 recipe requires a CUDA GPU with native BF16 support")
+    else:
+        if not torch.cuda.is_available() or torch.cuda.get_device_capability(0)[0] < 7:
+            raise ValueError(f"this {torch_dtype} QLoRA recipe requires CUDA compute capability >= 7")
+        # 硬件能力和可用内核都要验证，不能仅按 GPU 名称放行。
+        with torch.no_grad():
+            probe = torch.ones((8, 8), device="cuda", dtype=getattr(torch, torch_dtype))
+            result = probe @ probe
+            torch.cuda.synchronize()
+            if not bool(torch.isfinite(result).all().item()):
+                raise ValueError(f"{torch_dtype} CUDA matrix smoke check produced nonfinite values")
     return {"versions": versions, "cuda": torch.version.cuda,
-            "gpu": torch.cuda.get_device_name(0), "visible_gpu_count": torch.cuda.device_count()}
+            "gpu": torch.cuda.get_device_name(0), "visible_gpu_count": torch.cuda.device_count(),
+            "torch_dtype": torch_dtype}
 
 
 def launch(plan_path, *, execute=False) -> dict:
@@ -242,7 +260,8 @@ def launch(plan_path, *, execute=False) -> dict:
         raise ValueError("launch plan must remain in its bound output directory; re-plan after server transfer")
     if (out / "launch_receipt.json").exists() or Path(current["checkpoint_dir"]).exists():
         raise ValueError("this run already started or has checkpoints; choose a new run directory")
-    environment = _environment()
+    torch_dtype = current["recipe"]["parameters"]["torch_dtype"]
+    environment = _environment() if torch_dtype == "bfloat16" else _environment(torch_dtype=torch_dtype)
     quantization = _quant_environment(current["recipe"])
     if quantization:
         environment["quantization"] = quantization
