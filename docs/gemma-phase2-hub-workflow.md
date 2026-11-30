@@ -73,6 +73,8 @@ L4试跑：Base96次校准→严格复核与确认封存→128/32配对准备→
 
 固定的`huggingface_hub==2.4.0`已支持官方Device Code OAuth。它显示官方`hf.co/oauth/device`或`huggingface.co/oauth/device`链接与短码；用户在浏览器批准后，notebook自动继续，不需要粘贴Token，也不需要Colab的localhost回调服务器。[官方设备码说明](https://huggingface.co/docs/hub/oauth#device-code-oauth)、[固定CLI实现](https://github.com/huggingface/huggingface_hub/blob/v2.4.0/src/huggingface_hub/cli/auth.py#L47)。
 
+当前[网页授权入口模板](https://colab.research.google.com/drive/1cNBbioldS6b83jQl8kCew8saHSueJMmQ)已完成私人Drive字节回读；材料尚未发布，因此仍只可预览硬件。[权限诊断与交付记录](../experiments/results/issue15_hf_auth_20261130/README.md)区分已测认证代码和未执行的实际发布、GPU阶段。
+
 `hub_auth.authenticate()`先验证有效Colab Secret；缺失或无权访问时，用独立CLI子进程执行`hf auth login --force --format agent --no-add-to-git-credential`。只展示经过校验的官方设备授权链接和短码；拒绝、过期、网络失败或超过600秒时停止并清理自有登录进程。CLI临时HF缓存位于VM的OS临时目录，认证结束即删除；验证后的访问凭据只供本次内存下载使用，不写入Drive、Git credential、notebook参数或运行收据。不能把标准CLI描述为从未写盘，因为它在登录过程中使用临时缓存。
 
 登录成功还须核对真实账号、指定private仓库和完整HF revision；不把登录本身视为数据准入。固定生产身份端点使用显式Bearer和15秒上限，避免SDK的401诊断再次同步读取Colab Secrets。登录子进程清除staging端点和自定义OAuth app覆盖项，确保凭据始终位于本次临时缓存。同VM接回跳过材料认证与下载，只验证原输入和ownership。
