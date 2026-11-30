@@ -1,0 +1,8 @@
+{
+  "code_repo": "https://github.com/tkzzzzzz6/Ariadnian-agent.git",
+  "code_revision": "8d8d409fdf8c60ca262abd9a520bf83ff4817a6d",
+  "dataset_repo": "ttkqwe123/ariadne-gemma4-phase2-internal",
+  "dataset_revision": null,
+  "material_manifest_sha256": "086c9448f740cf0412250ca7721dcc960bd5fea5299a5f44bbdd7cae84f4bbfe",
+  "model_revision": "433813a669639fd7eaa83155828e9000ed357d53"
+}

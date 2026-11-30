@@ -41,6 +41,8 @@
 
 使用新入口或生成器的`--mode pilot --expected-gpu auto`。顺序为固定Git代码→硬件推荐→真实HF版本门→Drive授权→准备与启动→观察→核验后释放。当前策略支持单张A100或L4，其余型号、CPU、多卡或MIG显示原因并停止；H100等其他型号尚未纳入本批验证策略，不能据此判定其硬件性能不足。
 
+本轮[自动试跑Colab入口](https://colab.research.google.com/drive/1wHRo9wmnA5MyrHjcqZ-fVpSPk7W2DUHm)已核对私人Drive原字节。当前HF未发布，只运行前三步预览硬件；[交付记录](../experiments/results/issue15_auto_gpu_20261130/README.md)明确记录固定代码版本、测试和未执行范围。
+
 | 检查 | 起跑要求或处理 |
 |---|---|
 | 型号及身份 | 唯一物理A100/L4、完整UUID、计算能力≥8.0；A100的MIG必须明确Disabled |
