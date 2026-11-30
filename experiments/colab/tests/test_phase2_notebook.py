@@ -16,6 +16,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 class Phase2NotebookTests(unittest.TestCase):
+    def test_explicit_notebooks_check_fixed_inputs_before_drive_mount(self):
+        for mode in ('calibration', 'sft'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                options = {'mode': mode, 'expected_gpu': 'L4'}
+                if mode == 'sft':
+                    options['allow_pending_calibration'] = True
+                _, data = self.notebook(directory, **options)
+                position = {c['id']: i for i, c in enumerate(data['cells'])}
+                self.assertLess(position['bootstrap'], position['mount'])
+
     def test_pending_hf_template_never_downloads_code_or_installs_before_real_revision(self):
         from phase2_notebook import build_hub_notebook
         with tempfile.TemporaryDirectory() as directory:

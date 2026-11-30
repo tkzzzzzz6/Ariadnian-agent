@@ -308,9 +308,9 @@ Release 说明由 GitHub 自动生成，分类规则写在 `.github/release.yml`
 
 Gemma 4 E2B 的[配对 SFT 操作入口](docs/gemma-sft-best-tmux.md)提供 tmux 观察、dev loss 选优和完整 best 的 Drive 保存。40组已批准内部数据的两臂 SFT 和 Base / short / long 各250题公开测评已在 Colab A100 完成；完整 best、Drive备份及本轮资源释放已验证。[本轮实测](experiments/results/issue13_sft_20261127/a100_retry/README.md)包含分任务结果、训练曲线及失败分母：部分任务改善、部分下降，尚不构成稳定长文能力提升的证明。
 
-[下一阶段准备](docs/gemma-eval-calibration-data-v2.md)扩充至128/32配对数据，新增独立开发/确认分区、固定Base格式校准和来源封存守卫；[可视化](experiments/results/issue15_20261128/report.html)记录准备时的分布与来源缺额。新增内容已于2026-11-30获实际人工批准，两臂本地训练导出通过；[新Colab notebook入口](docs/gemma-phase2-colab-notebooks.md)提供网页进度、接回观察和Drive持久化。实际GPU校准、训练及确认状态单独记录，准备通过不代表模型收益。
+[下一阶段准备](docs/gemma-eval-calibration-data-v2.md)扩充至128/32配对数据，新增独立开发/确认分区、固定Base格式校准和来源封存守卫；[可视化](experiments/results/issue15_20261128/report.html)记录准备时的分布与来源缺额。新增内容已于2026-11-30获实际人工批准，两臂本地训练导出通过。实际GPU校准、训练及确认状态单独记录。
 
-[T4简单试跑](docs/gemma-t4-smoke.md)将参数集中到一个配方，使用已批准10条小样本、NF4 QLoRA和显式FP32计算，前台两步训练、原生日志、best保存及重载；原始数据使用私人Drive，不依赖HF数据仓库发布。它只验证工程流程。需要长文研究时再使用[完整A100/L4自动入口](docs/gemma-phase2-hub-workflow.md#自动识别与推荐)，保留固定8K BF16校准及对照协议。
+[Colab 实验入口](experiments/colab/notebooks/README.md)按实验类型和显卡列出 notebook。两步 SFT 试跑提供 T4、L4、A100 三份入口，使用私人 Drive 上已批准的 10 条小样本和同一份 FP32 QLoRA 配方。Phase 2 为 A100、L4 分别提供 Base 校准、配对 SFT 与公开测评入口，沿用固定 8K BF16 训练协议。
 
 最新生成器支持HF官方网页设备码登录：没有有效Colab Secret时，在网页授权后继续读取固定私有材料版本；登录临时缓存随后清理，不复制控制端发布凭据。见[认证与权限说明](docs/gemma-phase2-hub-workflow.md#hf网页设备码授权)。
 

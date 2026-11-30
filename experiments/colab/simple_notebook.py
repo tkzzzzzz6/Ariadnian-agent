@@ -48,28 +48,33 @@ def extract_inputs(archive, expected_sha256, output):
 
 
 def build_notebook(output, *, code_revision, input_path, input_sha256,
-                   code_repo='https://github.com/tkzzzzzz6/Ariadnian-agent.git'):
+                   code_repo='https://github.com/tkzzzzzz6/Ariadnian-agent.git', expected_gpu='T4'):
     if (not re.fullmatch('[a-f0-9]{40}',code_revision) or not re.fullmatch('[a-f0-9]{64}',input_sha256)
             or not input_path.startswith('MyDrive/') or '..' in PurePosixPath(input_path).parts):
         raise ValueError('需要固定代码commit、数据SHA与MyDrive相对路径')
+    if expected_gpu not in {'T4','L4','A100'}:raise ValueError('试跑GPU请选择T4、L4或A100')
     cells=[]
     def cell(kind,source):
         item={'id':f'step-{len(cells)}','cell_type':kind,'metadata':{},'source':source.splitlines(keepends=True)}
         if kind=='code':compile(source,'<simple-sft-notebook>','exec');item.update(outputs=[],execution_count=None)
         cells.append(item)
-    cell('markdown', '# Gemma · T4 简单SFT试跑\n\n只测试已批准的10条虚构工程样本，8 train / 2 dev。1K是长度上限，实际输入约百token；两步训练不证明长文能力。配置统一在 `experiments/colab/configs/t4_smoke.json`。使用全新GPU runtime；换代码版本时重启kernel。无需先发布HF数据，原始数据从私人Drive读取。\n')
+    cell('markdown', f'# Gemma · {expected_gpu} 简单SFT试跑\n\n只测试已批准的10条虚构工程样本，8 train / 2 dev。1K是长度上限，实际输入约百token；两步训练不证明长文能力。配置统一在 `experiments/colab/configs/t4_smoke.json`。使用全新GPU runtime；换代码版本时重启kernel。无需先发布HF数据，原始数据从私人Drive读取。\n')
     cell('code',f'''from pathlib import Path
-import json, os, subprocess, sys, uuid
+import json, os, re, subprocess, sys, uuid
 CODE_REPO = {code_repo!r}
 CODE_REVISION = {code_revision!r}
 INPUT_ZIP = {input_path!r}
 INPUT_SHA256 = {input_sha256!r}
-RUN_ID = 't4_smoke_' + uuid.uuid4().hex[:12]
+EXPECTED_GPU = {expected_gpu!r}
+RUN_ID = EXPECTED_GPU.lower() + '_smoke_' + uuid.uuid4().hex[:12]
 ''')
-    cell('markdown','## 1. 连接GPU与Drive\n\n选择T4，由本人完成Google授权；下方显示实际显卡。\n')
-    cell('code', '''from google.colab import drive
+    cell('markdown',f'## 1. 连接GPU与Drive\n\n选择{expected_gpu}，先核对实际显卡，匹配后由本人完成Drive授权。\n')
+    cell('code', r'''gpu_names = subprocess.check_output(['nvidia-smi','--query-gpu=name','--format=csv,noheader'],text=True).strip().splitlines()
+print('实际GPU:', gpu_names)
+if len(gpu_names)!=1 or not re.search(r'\b'+EXPECTED_GPU+r'\b',gpu_names[0]):
+    raise RuntimeError(f'需要1张{EXPECTED_GPU}，实际为{gpu_names}')
+from google.colab import drive
 drive.mount('/content/drive')
-subprocess.run(['nvidia-smi'], check=True)
 ''')
     cell('markdown','## 2. 获取固定代码和数据\n\n公开克隆保留.git，不配置GitHub登录。完整验证数据包后，仍走原人审、许可和模板准入。\n')
     cell('code', '''CODE = Path('/content') / ('ariadne_code_' + CODE_REVISION)
@@ -116,7 +121,7 @@ plt.show()
     cell('code', '''drive.flush_and_unmount(timeout_ms=60_000)
 print('Drive写入完成，可断开并删除本次runtime。')
 ''')
-    notebook={'nbformat':4,'nbformat_minor':5,'metadata':{'accelerator':'GPU','colab':{'gpuType':'T4'},
+    notebook={'nbformat':4,'nbformat_minor':5,'metadata':{'accelerator':'GPU','colab':{'gpuType':expected_gpu},
         'kernelspec':{'name':'python3','display_name':'Python 3'}},'cells':cells}
     with Path(output).open('x',encoding='utf-8',newline='\n') as stream:
         json.dump(notebook,stream,ensure_ascii=False,indent=2);stream.write('\n')
