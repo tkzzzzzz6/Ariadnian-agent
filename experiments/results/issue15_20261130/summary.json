@@ -1,0 +1,114 @@
+{
+  "schema_version": "phase2-colab-delivery-v1",
+  "date_beijing": "2026-11-30",
+  "issue": 15,
+  "pr": 16,
+  "human_approval": {
+    "delta_packet_sha256": "46deafb5144c14355875a682890331547849c61ce3f62a26506a6f5baddb7e03",
+    "approval_sha256": "69f845eb501250a6baef4e176dc6964eb184cca701189f62854acf7736d3b0eb",
+    "new_pairs": 120,
+    "new_sources": 36,
+    "prior_pairs_retained": 40,
+    "train": 128,
+    "dev": 32,
+    "sources": 48,
+    "public_release_approved": false
+  },
+  "local_training_exports": {
+    "short": {
+      "training_ready": true,
+      "train": 128,
+      "dev": 32,
+      "manifest_sha256": "3cfffdef2a822be312d0b75da532e1d6a7672c92d1ffce99d9a776e3e5d3107e"
+    },
+    "long": {
+      "training_ready": true,
+      "train": 128,
+      "dev": 32,
+      "manifest_sha256": "8520d57254e64b7e9c2629f820eb6e159be7b6aa19fd04d19d9bcf19a12d18b1"
+    }
+  },
+  "bundle": {
+    "sha256": "c210e9d8abd9d30e2824b8bce5b2e131e0c27893564c71e1364f55209cc3998f",
+    "bytes": 16445590,
+    "drive_id": "1sJiR_DDvQGuWZCL_rMOU9GEsAw3Kp9s4",
+    "cloud_readback_verified": true
+  },
+  "notebooks": {
+    "gemma4_phase2_calibration.ipynb": {
+      "sha256": "c516c3760a0ccfbf2d99aade4db926401808b4eb8dac7652936a0c86bae6125c",
+      "bytes": 20930,
+      "lf": true
+    },
+    "gemma4_phase2_calibration_l4.ipynb": {
+      "sha256": "d184870ae3f45aa66ea89cdd56f597310f456a92ec00a5ef0f7aa0f8a31afa3b",
+      "bytes": 20922,
+      "lf": true
+    },
+    "gemma4_phase2_sft.ipynb": {
+      "sha256": "c31b6b83164b79d8826138719e780afffbb8ef4aaa6b10a402eea71666e6bb8b",
+      "bytes": 21053,
+      "lf": true
+    }
+  },
+  "links": {
+    "calibration_a100": "https://colab.research.google.com/drive/12LhmtRnD6smm0BsuLzDQUNJ1j9dodG2p",
+    "calibration_l4": "https://colab.research.google.com/drive/1uT87Cv3r3OUIMVGJK5TwGmdYtb5UmlM5",
+    "sft_a100": "https://colab.research.google.com/drive/1Rbioj3y0xMGNtms18W0hQdA-NU8DqrDy"
+  },
+  "allocation_attempts": [
+    {
+      "time_beijing": "2026-11-30T15:01:49.108939+08:00",
+      "gpu": "A100",
+      "http_status": 503,
+      "seconds": 35.71900000000005,
+      "returncode": 1,
+      "receipt_sha256": "886a4998ad060106d79bcb88dd74e89b00e1b4186cd891afcc957bef1e358d04"
+    },
+    {
+      "time_beijing": "2026-11-30T15:02:50.834077+08:00",
+      "gpu": "A100",
+      "http_status": 503,
+      "seconds": 35.9369999999999,
+      "returncode": 1,
+      "receipt_sha256": "12577c410afa7c1a689809246cb2882d8e0e90f9a4feed67a8c4bda4d4e526f7"
+    },
+    {
+      "time_beijing": "2026-11-30T15:05:04.731040+08:00",
+      "gpu": "L4",
+      "http_status": 503,
+      "seconds": 36.45300000000043,
+      "returncode": 1,
+      "receipt_sha256": "b0d38756b9eb4ba9a8d55e8759eef7b8fc1409db42126027b96542c6ad2f982e"
+    }
+  ],
+  "server_assignments_after_attempts": 0,
+  "model_calls_executed": 0,
+  "training_updates_executed": 0,
+  "calibration": "not_run_gpu_unavailable",
+  "sft": "not_run_gpu_unavailable_and_calibration_unsealed",
+  "quality_improvement_measured": false,
+  "checkpoints_created": 0,
+  "validation": {
+    "npm_test": {
+      "backend_passed": 280,
+      "experiments_passed": 415,
+      "experiments_skipped": 3,
+      "frontend_passed": 74
+    },
+    "final_experiments": {
+      "passed": 416,
+      "skipped": 3,
+      "subtests_passed": 110
+    },
+    "vite_build": "passed",
+    "offline_fixture": "passed",
+    "wsl_driver_tests": 16,
+    "wsl_real_signal_cleanup_tests": 2
+  },
+  "limits": [
+    "No new GPU calibration/SFT/confirmation results.",
+    "Cross-VM calibration restore is CPU tested; real GPU end-to-end not run.",
+    "No CPT, public HF publication, or full interrupted training resume claim."
+  ]
+}

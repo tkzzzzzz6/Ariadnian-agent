@@ -2,6 +2,8 @@
 
 关联 [Issue #15](https://github.com/tkzzzzzz6/Ariadnian-agent/issues/15)。本轮完成本地数据、CPU 计划和守卫；没有执行新的 Base 校准、SFT 或确认测评。上一阶段的单 seed 结果仍见 [A100 报告](../experiments/results/issue13_sft_20261127/a100_retry/README.md)。
 
+2026-11-30续接：维护者已实际审阅并批准新增120组/36来源，生成独立新批准和128/32两臂training export；以下表格保留2026-11-28准备时状态。新的[网页notebook工作流](gemma-phase2-colab-notebooks.md)提供校准/资源验证与SFT入口，实际GPU结果另行记录。
+
 ## 本次实际准备
 
 | 项目 | 实际内容 | 状态 |
