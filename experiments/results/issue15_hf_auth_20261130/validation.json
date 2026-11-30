@@ -1,0 +1,45 @@
+{
+  "schema_version": "phase2-hf-auth-validation-v1",
+  "hf_account": "ttkqwe123",
+  "dataset_repo": "ttkqwe123/ariadne-gemma4-phase2-internal",
+  "dataset_revision": null,
+  "old_credential_diagnostic": {
+    "authenticated": true,
+    "role": "fineGrained",
+    "global_permissions": [],
+    "personal_namespace_permissions": [],
+    "repository_http_status": 404,
+    "repository_existence": "not determined; private repositories can be invisible to this credential"
+  },
+  "official_device_authorization": {
+    "client_version": "huggingface_hub2.4.0",
+    "first_attempt": "expired without a new credential",
+    "needs_user_action": true,
+    "credentials_in_report": false
+  },
+  "material": {
+    "files": 93,
+    "bytes": 81334832,
+    "manifest_sha256": "086c9448f740cf0412250ca7721dcc960bd5fea5299a5f44bbdd7cae84f4bbfe",
+    "local_revalidation": "passed",
+    "hf_upload_executed": false,
+    "public_release_approved": false
+  },
+  "validation": {
+    "npm_test": "passed before final review corrections: backend280, experiments546, frontend74",
+    "final_experiments": {"passed": 548, "skipped": 4, "subtests_passed": 231, "js_entry_tests_passed": 13},
+    "targeted_auth_notebooks": {"passed": 66, "skipped": 1, "subtests_passed": 60},
+    "wsl_posix_owned_child_cleanup": {"passed": 4, "network_used": false, "real_oauth": false},
+    "vite_build": "passed with existing chunk-size warning",
+    "independent_review": "SDK401 vault lookup and staging cache escape fixed with RED then GREEN regressions"
+  },
+  "colab": {
+    "official_cli_version": "0.7.5",
+    "requests_transport": "TLS SSLEOF on this controller network",
+    "task_scoped_httpx_adapter": "official sessions command succeeded with certificate validation",
+    "unrelated_sessions_observed": {"L4": 1, "T4": 1},
+    "unrelated_sessions_modified": false,
+    "owned_gpu_created": false,
+    "gpu_training_started": false
+  }
+}

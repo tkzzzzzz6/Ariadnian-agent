@@ -312,6 +312,8 @@ Gemma 4 E2B 的[配对 SFT 操作入口](docs/gemma-sft-best-tmux.md)提供 tmux
 
 [自动GPU试跑入口](docs/gemma-phase2-hub-workflow.md#自动识别与推荐)可识别当前分配的A100/L4，显示固定8K BF16 LoRA配置，校准和资源验证后执行两步原生SFT；设备或显存不合适时停止，不自动改配方。HF材料未发布时允许先查看推荐，数据下载和训练继续阻塞。
 
+最新生成器支持HF官方网页设备码登录：没有有效Colab Secret时，在网页授权后继续读取固定私有材料版本；登录临时缓存随后清理，不复制控制端发布凭据。见[认证与权限说明](docs/gemma-phase2-hub-workflow.md#hf网页设备码授权)。
+
 新增 **长文数据构建与多方向评测**：公开原文版本固定、结构保留、可追溯清洗、内容去重候选、质量筛选、按 token 构造序列与配比，以及跨章/跨文档证据评测。见[复现说明](docs/long-context-data.md)与[2026-11-05 实测报告](docs/long-context-data-results-20261105.md)。当前覆盖 P0–P2；Gemma 4 E2B 的 [MS-SWIFT CPT 入口](docs/ms-swift-gemma4.md)已加入审核、原生分词预览和显式启动流程，真实训练等数据审核与算力确定后进行。训练代码、配置、脚本和测试集中于独立的 [experiments/](experiments/README.md)，不加载到应用后端。
 
 另接入 **独立公开长上下文基准**：LongBench v1 的论文问答、多文档问答、中文问答、摘要、分类、段落检索，以及 LongBench v2 的六类场景，使用固定来源、官方题目和任务指标。入口为 `npm run eval:public -- ...`，见[方法与复现](docs/public-benchmarks.md)及[公开基准实测](docs/public-benchmark-results-20261105.md)。抽样结果与自建诊断分开报告。

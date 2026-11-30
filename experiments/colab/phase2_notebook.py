@@ -31,7 +31,7 @@ head = subprocess.run(['git', '-C', str(SOURCE), 'rev-parse', 'HEAD'], check=Tru
 if head.stdout.strip() != RELEASE['code_revision']:
     raise ValueError('代码 HEAD 与固定版本不匹配')
 subprocess.run(['git', '-C', str(SOURCE), 'diff', '--quiet', 'HEAD', '--'], check=True, timeout=15, env=git_env)
-for name in ('notebook_runtime', 'notebook_lifecycle', 'phase2_material', 'hardware_profile'):
+for name in ('notebook_runtime', 'notebook_lifecycle', 'phase2_material', 'hardware_profile', 'hub_auth'):
     module = sys.modules.get(name)
     if module is not None and Path(getattr(module, '__file__', '')).resolve() != (SOURCE / 'experiments/colab' / (name + '.py')).resolve():
         raise RuntimeError('kernel 已缓存其他代码版本，请重启 kernel 后再运行本入口')
@@ -57,6 +57,14 @@ else:
 
 DEPENDENCIES = MATERIAL_CHECK + '''# 这里只安装下载材料所需的 Hub 客户端；CUDA 训练栈由独立环境安装。
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'huggingface_hub==2.4.0', 'httpx==0.28.1'], check=True, timeout=300, env=git_env)
+'''
+
+AUTH = '''from hub_auth import authenticate
+HF_TOKEN = None
+if RESUME_RUN_ID:
+    print('接回只核验原输入，不重新下载材料或请求 HF 授权。')
+else:
+    HF_TOKEN = authenticate(RELEASE)
 '''
 
 PREPARE = '''from notebook_runtime import prepare, start
@@ -149,20 +157,18 @@ GitHub 保存代码，HF 私有材料保存原始数据和审核凭据，Colab �
     parameters = ('RELEASE = ' + repr(release) + '\nCALIBRATION_RUN = ' + repr(calibration_run)
                   + '\nCALIBRATION_SHA256 = ' + repr(calibration_sha256)
                   + '\nRESUME_RUN_ID = None\nRELEASE_RUNTIME = False\n')
-    mount = '''from google.colab import drive, userdata
+    mount = '''from google.colab import drive
 drive.mount('/content/drive')
-try:
-    HF_TOKEN = userdata.get('HF_TOKEN')
-except Exception:
-    HF_TOKEN = None
 '''
     cells = [cell('markdown', intro, 'intro'),
              cell('markdown', '## 1. 实验参数\n\n只修改运行参数；代码、数据和模型版本来自审核后的发布锁。同 VM 接回时填写原 `RESUME_RUN_ID`。\n', 'parameters-help'),
              cell('code', parameters, 'parameters'),
-             cell('markdown', '## 2. 挂载与材料权限\n\n本人完成 Google 授权。私有 HF 材料需要在 Colab Secrets 中设置仅对目标仓库有读取权限的 `HF_TOKEN` 并授权本 notebook；令牌不写入参数、日志或 Drive。\n', 'mount-help'),
+             cell('markdown', '## 2. 挂载 Google Drive\n\n本人完成 Google 授权。HF 材料授权在后面的独立步骤完成，可使用有效 Colab Secrets 或官方网页设备码授权；凭据不写入参数、日志或 Drive。\n', 'mount-help'),
              cell('code', mount, 'mount'),
              cell('markdown', '## 3. 获取固定版本代码\n\n公开仓库只读克隆；保留 `.git` 方便检查。导入前核对 HEAD 和工作树，不配置 GitHub 登录或身份。\n', 'code-help'),
              cell('code', BOOTSTRAP, 'bootstrap'), cell('code', DEPENDENCIES, 'dependencies'),
+             cell('markdown', '## Hugging Face 网页授权\n\n优先核验 Colab Secrets 的 `HF_TOKEN`。没有可用凭据时，打开输出中的官方授权页并输入短码，完成后自动继续，无需粘贴 Token。授权权限以网页所列范围为准；CLI 凭据仅暂存在 VM 临时目录，认证结束即清理，不写 Git credential、Drive 或运行参数。随后再次核对固定私有仓库及 revision。\n', 'hf-auth-help'),
+             cell('code', AUTH, 'hf-auth'),
              cell('markdown', '## 4. 准备并核验输入\n\n下载固定 HF revision，验证逐文件 SHA、来源、配对及人工批准，再在全新本地 run 路径生成计划。接回只验证原记录，不覆盖或改写历史路径。\n', 'prepare-help'),
              cell('code', PREPARE, 'prepare'),
              cell('markdown', '## 5. 启动或接回\n\n同 VM 接回不会再次启动。新 run 使用独占 claim 与有界 tmux runner，不能自动删除旧 claim。\n', 'start-help'),
@@ -175,14 +181,15 @@ except Exception:
         # 推荐放在授权和材料下载之前；待发布材料也能先看到真实硬件与停止原因。
         by_tag = {item['metadata']['tags'][0]: item for item in cells}
         by_tag['code-help']['source'] = ['## 2. 获取固定版本代码\n\n公开仓库只读克隆并核对固定 HEAD，不使用 GitHub 身份。\n']
-        by_tag['mount-help']['source'] = ['## 4. 挂载与材料权限\n\n硬件推荐通过且材料发布后，由本人完成 Google 授权。私有 HF 材料通过 Colab Secrets 的只读 `HF_TOKEN` 下载；令牌不写入日志或 Drive。\n']
-        for tag, number in [('prepare-help', 5), ('start-help', 6), ('monitor-help', 7), ('release-help', 8)]:
+        by_tag['hf-auth-help']['source'][0] = by_tag['hf-auth-help']['source'][0].replace('## Hugging Face', '## 4. Hugging Face')
+        by_tag['mount-help']['source'] = ['## 5. 挂载 Google Drive\n\n由本人完成 Google 授权。HF 授权与 Drive 挂载分别进行，HF 凭据不复制到 Drive。\n']
+        for tag, number in [('prepare-help', 6), ('start-help', 7), ('monitor-help', 8), ('release-help', 9)]:
             by_tag[tag]['source'][0] = re.sub(r'^## \d+\.', '## ' + str(number) + '.', by_tag[tag]['source'][0])
         by_tag['prepare']['source'] = PREPARE.replace('hf_token=HF_TOKEN)', 'hf_token=HF_TOKEN, gpu_selection=GPU_SELECTION)').splitlines(keepends=True)
         cells = [by_tag[tag] for tag in ('intro', 'parameters-help', 'parameters', 'code-help', 'bootstrap')]
         cells += [cell('markdown', '## 3. 识别显卡并推荐试跑配置\n\n显示真实 GPU、总/可用显存和固定配方。推荐只是起跑条件；训练环境还会重新核对 CUDA、BF16 与真实资源门。同 VM 接回沿用原选择，不重新启动。\n', 'hardware-help'),
                   cell('code', HARDWARE, 'hardware'), cell('code', MATERIAL_CHECK, 'material-check')]
-        cells += [by_tag[tag] for tag in ('mount-help', 'mount', 'dependencies', 'prepare-help', 'prepare',
+        cells += [by_tag[tag] for tag in ('dependencies', 'hf-auth-help', 'hf-auth', 'mount-help', 'mount', 'prepare-help', 'prepare',
                                         'start-help', 'start', 'monitor-help', 'monitor', 'release-help', 'release')]
     notebook = {'nbformat': 4, 'nbformat_minor': 5,
                 'metadata': {'accelerator': 'GPU', 'colab': {} if expected_gpu == 'auto' else {'gpuType': expected_gpu},

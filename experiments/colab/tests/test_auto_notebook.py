@@ -147,7 +147,7 @@ class AutoNotebookTests(unittest.TestCase):
         def git(argv, **kwargs):
             commands.append(argv)
             return SimpleNamespace(stdout='a' * 40 + '\n', returncode=0)
-        cached = {name: None for name in ('notebook_runtime', 'notebook_lifecycle', 'phase2_material')}
+        cached = {name: None for name in ('notebook_runtime', 'notebook_lifecycle', 'phase2_material', 'hub_auth')}
         cached['hardware_profile'] = cached_hardware
         with patch.dict(sys.modules, cached), patch.object(sys, 'path', list(sys.path)), \
                 patch('subprocess.run', side_effect=git):
@@ -177,3 +177,34 @@ class AutoNotebookTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_hub_notebook(self.release(), Path(tmp)/'bad.ipynb', mode='sft', expected_gpu='auto',
                     calibration_run='MyDrive/Ariadne/experiments/old', calibration_sha256='d'*64)
+
+    def test_hf_web_auth_runs_after_dependencies_before_drive_and_does_not_embed_token(self):
+        cells, _=self.notebook()
+        tags=list(cells)
+        self.assertIn('hf-auth',tags)
+        self.assertLess(tags.index('dependencies'),tags.index('hf-auth'))
+        self.assertLess(tags.index('hf-auth'),tags.index('mount'))
+        scope={};exec(cells['parameters'],scope)
+        authenticate=__import__('unittest.mock',fromlist=['Mock']).Mock(return_value='unit-ephemeral-secret')
+        module=SimpleNamespace(authenticate=authenticate)
+        original=builtins.__import__
+        def importing(name,*args,**kwargs):return module if name=='hub_auth' else original(name,*args,**kwargs)
+        with patch('builtins.__import__',side_effect=importing),redirect_stdout(io.StringIO()) as output:
+            exec(cells['hf-auth'],scope)
+        self.assertEqual(scope['HF_TOKEN'],'unit-ephemeral-secret')
+        authenticate.assert_called_once_with(scope['RELEASE'])
+        self.assertNotIn('unit-ephemeral-secret',output.getvalue())
+        self.assertNotIn('userdata',cells['mount'])
+        self.assertIn('hub_auth',cells['bootstrap'])
+
+    def test_resume_never_requests_fresh_hf_credentials_or_browser_authorization(self):
+        cells, _=self.notebook()
+        scope={};exec(cells['parameters'],scope);scope['RESUME_RUN_ID']='phase2_existing'
+        authenticate=__import__('unittest.mock',fromlist=['Mock']).Mock(return_value='unit-unused-secret')
+        original=builtins.__import__
+        def importing(name,*args,**kwargs):
+            return SimpleNamespace(authenticate=authenticate) if name=='hub_auth' else original(name,*args,**kwargs)
+        with patch('builtins.__import__',side_effect=importing),redirect_stdout(io.StringIO()):
+            exec(cells['hf-auth'],scope)
+        authenticate.assert_not_called()
+        self.assertIsNone(scope['HF_TOKEN'])
