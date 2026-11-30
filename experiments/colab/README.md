@@ -1,4 +1,6 @@
-# Colab A100 SFT 短程验证
+# Colab SFT 试跑
+
+从 [Colab 实验入口](notebooks/README.md) 按实验和显卡选择 notebook。T4、L4 和 A100 的两步 SFT 试跑共用已批准的 10 条工程样本与一个配方。Phase 2 校准和配对 SFT 与公开测评分别提供 A100、L4 入口。
 
 配对40组内部预实验的新入口为 [best + tmux 工作流](../../docs/gemma-sft-best-tmux.md)：
 `paired_bundle.py`、`tmux_runner.py` 和 `sft_notebook.py`。以下是原10条工程 smoke 的历史入口，不能当作40组实验完成记录。

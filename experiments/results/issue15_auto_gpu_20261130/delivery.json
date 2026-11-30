@@ -1,0 +1,43 @@
+{
+  "schema_version": "phase2-auto-gpu-delivery-v1",
+  "release": {
+    "code_repo": "https://github.com/tkzzzzzz6/Ariadnian-agent.git",
+    "code_revision": "8d8d409fdf8c60ca262abd9a520bf83ff4817a6d",
+    "dataset_repo": "ttkqwe123/ariadne-gemma4-phase2-internal",
+    "dataset_revision": null,
+    "material_manifest_sha256": "086c9448f740cf0412250ca7721dcc960bd5fea5299a5f44bbdd7cae84f4bbfe",
+    "model_revision": "433813a669639fd7eaa83155828e9000ed357d53"
+  },
+  "notebook": {
+    "name": "gemma4_phase2_auto_pilot_hub_20261130_v1.ipynb",
+    "sha256": "b921ce20d17abd96571f73a73b7fae8e1aac4fccd9c81c2a1dfe2dfea0f55011",
+    "bytes": 13011,
+    "code_lines": 61,
+    "maximum_cell_lines": 25,
+    "drive_file_id": "1wHRo9wmnA5MyrHjcqZ-fVpSPk7W2DUHm",
+    "url": "https://colab.research.google.com/drive/1wHRo9wmnA5MyrHjcqZ-fVpSPk7W2DUHm",
+    "shared": false,
+    "cloud_readback_verified": true
+  },
+  "public_clone_verified": true,
+  "committed_source_blobs_verified": 55,
+  "hardware_preview_ready": true,
+  "hf_material_status": "create_denied_http403_no_actual_revision",
+  "gpu_execution_started": false,
+  "old_notebooks_deleted": false,
+  "validation": {
+    "backend_passed": 280,
+    "frontend_passed": 74,
+    "experiments_passed": 516,
+    "experiments_skipped": 3,
+    "experiments_subtests_passed": 231,
+    "wsl_hardware_stage_tests_passed": 33,
+    "vite_build": "passed_with_existing_chunk_size_warning",
+    "offline_fixture": "passed"
+  },
+  "review": {
+    "important_fixed": "CUDA UUID binding and actual capacity/free floors; physical/CUDA memory difference recorded",
+    "minor_fixed": "Missing driver, failed query and timeout become clear detection failures",
+    "regressions": "observed RED then GREEN for both findings"
+  }
+}

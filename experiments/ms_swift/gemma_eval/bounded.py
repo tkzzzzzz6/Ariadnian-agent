@@ -15,6 +15,7 @@ import platform
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 from cpt.core import digest, file_hash, new_output, read_jsonl
@@ -31,7 +32,7 @@ def stop_owned_worker(proc):
     """Only the process this wrapper created and its descendants are targeted."""
     evidence = {"worker_pid": proc.pid, "cleanup_requested": False, "cleanup_success": False,
                 "method": "taskkill_tree" if platform.system() == "Windows" else "owned_process_group"}
-    if proc.poll() is not None:
+    if platform.system() == "Windows" and proc.poll() is not None:
         evidence.update(worker_exit_observed=True, note="Worker already exited; no tree cleanup attempted.")
         return evidence
     evidence["cleanup_requested"] = True
@@ -147,28 +148,46 @@ def run_bounded(plan_path, output, *, max_seconds, execute=False, popen_factory=
     started = time.monotonic()
     factory, stop = popen_factory or subprocess.Popen, stopper or stop_owned_worker
     returncode = None
+    waiting = termination_requested = False
+    def terminate(signum, frame):
+        nonlocal termination_requested
+        termination_requested = True
+        # Popen may already have forked before returning its handle. Defer the
+        # interruption until this wrapper owns the handle and can clean it up.
+        if waiting:
+            raise KeyboardInterrupt
+
+    handle_term = os.name == "posix" and threading.current_thread() is threading.main_thread()
+    previous_term = signal.signal(signal.SIGTERM, terminate) if handle_term else None
     try:
         with (out / "worker.stdout.log").open("wb") as stdout, (out / "worker.stderr.log").open("wb") as stderr:
             proc = factory(command, stdout=stdout, stderr=stderr, shell=False,
                            start_new_session=platform.system() != "Windows")
             _atomic_json(out / "run_manifest.json", {**initial, "status": "running", "worker_pid": proc.pid})
+            waiting = True
             try:
+                if termination_requested:
+                    raise KeyboardInterrupt
                 returncode = proc.wait(timeout=max_seconds)
             except subprocess.TimeoutExpired:
                 reason = "timeout"
-                cleanup = stop(proc)
-                returncode = proc.poll()
+            finally:
+                waiting = False
     except KeyboardInterrupt:
         reason = "interrupted"
-        if proc is not None:
-            cleanup = stop(proc)
-            returncode = proc.poll()
     except (OSError, ValueError) as exc:
         reason = "start_failed" if proc is None else "interrupted"
         error = {"type": type(exc).__name__, "stage": "worker_start" if proc is None else "worker_monitor"}
-        if proc is not None:
-            cleanup = stop(proc)
-            returncode = proc.poll()
+    finally:
+        try:
+            if proc is not None and (returncode is None or termination_requested):
+                cleanup = stop(proc)
+                returncode = proc.poll()
+            if termination_requested:
+                reason = "interrupted"
+        finally:
+            if handle_term:
+                signal.signal(signal.SIGTERM, previous_term)
     elapsed = time.monotonic() - started
     completed, read_errors = _completed_rows(child_dir, requests)
     rows = _final_rows(requests, completed, reason)

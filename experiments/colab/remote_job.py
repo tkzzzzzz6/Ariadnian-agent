@@ -119,23 +119,39 @@ def command(root, name, argv, *, timeout=1800, cwd=None):
         raise RuntimeError(f"{name} failed with exit code {result}")
 
 
-def check_gpu(root):
+def check_gpu(root, *, expected_gpu="A100"):
+    if expected_gpu not in {"A100", "L4"}:
+        raise ValueError("unsupported explicitly selected GPU")
+    selection_path = root / 'evidence/gpu_selection.json'
+    if selection_path.exists():
+        from hardware_profile import validate_selection, verify_selection
+        selected = validate_selection(json.loads(selection_path.read_text(encoding='utf-8')))
+        if selected['expected_gpu'] != expected_gpu:
+            raise ValueError('GPU differs from the bound selection')
+        observed = verify_selection(selected)
+        write_json(root / 'evidence/gpu.json', {'observed': observed, 'expected': 'one NVIDIA ' + expected_gpu,
+            'gpu_selection_sha256': sha256(selection_path)})
+        return
     result = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"],
                             capture_output=True, text=True, timeout=15, check=True)
     boards = [row for row in result.stdout.splitlines() if row.strip()]
-    write_json(root / "evidence/gpu.json", {"boards": boards, "expected": "one NVIDIA A100"})
-    if len(boards) != 1 or "A100" not in boards[0]:
-        raise ValueError("requested A100 was not assigned; no GPU fallback is permitted")
+    write_json(root / "evidence/gpu.json", {"boards": boards, "expected": "one NVIDIA " + expected_gpu})
+    if len(boards) != 1 or not any(t == expected_gpu or t.startswith(expected_gpu + '-')
+                                 for t in boards[0].split(",")[0].split()):
+        raise ValueError("requested GPU was not assigned; no GPU fallback is permitted")
 
 
-def setup(root):
-    check_gpu(root)
+def setup(root, *, expected_gpu="A100"):
+    check_gpu(root, expected_gpu=expected_gpu)
     candidate = shutil.which("python3.12")
     if not candidate and sys.version_info[:2] == (3, 12):
         candidate = sys.executable
+    uv = shutil.which("uv")
+    if not candidate and uv:
+        found = subprocess.run([uv, "python", "find", "3.12"], capture_output=True, text=True, timeout=30)
+        candidate = found.stdout.strip() if found.returncode == 0 else None
     if not candidate:
         raise RuntimeError("Python 3.12 is required; create it before setup")
-    uv = shutil.which("uv")
     creation = ([uv, "venv", "--python", candidate, "--seed", str(root / ".venv")]
                 if uv else [candidate, "-m", "venv", str(root / ".venv")])
     command(root, "venv", creation, timeout=180)
@@ -150,12 +166,15 @@ def setup(root):
     command(root, "pip_check", [python, "-m", "pip", "check"], timeout=120)
     command(root, "pip_freeze", [python, "-m", "pip", "freeze"], timeout=120)
     command(root, "cuda", [python, "-c", "import json, torch; assert torch.cuda.is_available(); "
-            "assert torch.cuda.device_count()==1; assert 'A100' in torch.cuda.get_device_name(0); "
+            "assert torch.cuda.device_count()==1; assert any(t==" + repr(expected_gpu) + " or t.startswith(" + repr(expected_gpu + '-') + ") for t in torch.cuda.get_device_name(0).split()); "
             "assert torch.cuda.is_bf16_supported(including_emulation=False); "
             "x=torch.ones((16,16),device='cuda',dtype=torch.bfloat16); y=x@x; "
             "torch.cuda.synchronize(); assert y[0,0].item()==16; "
             "print(json.dumps({'torch':torch.__version__,'cuda':torch.version.cuda,'gpu':torch.cuda.get_device_name(0)}))"],
             timeout=120)
+    if (root / 'evidence/gpu_selection.json').exists():
+        command(root, 'selected_gpu_cuda', [python, root / 'experiments/colab/hardware_profile.py',
+            '--cuda-check', root / 'evidence/gpu_selection.json'], timeout=120)
     # This is a separate child because the Colab kernel may have an unrelated Torch install.
     command(root, "model_download", [python, "-c", MODEL_DOWNLOAD], timeout=1800)
 
