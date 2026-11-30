@@ -265,7 +265,7 @@ def _source_files(source, identity):
     return entries
 
 
-def materialize(source, material, destination, *, provenance):
+def materialize(source, material, destination, *, provenance, gpu_selection=None):
     """已核验Git checkout与HF材料组合为全新run；训练仍走原独立准入门。"""
     source, material = Path(source).absolute(), Path(material).absolute()
     destination = _new_directory(destination)
@@ -295,6 +295,11 @@ def materialize(source, material, destination, *, provenance):
                "data_admission": "Download/materialization is not approval; original cpt admission remains required."}
     provenance_bytes = _encoded(receipt)
     files["evidence/input_provenance.json"] = _bytes_spec(provenance_bytes)
+    selection_bytes = None
+    if gpu_selection is not None:
+        from hardware_profile import encoded_selection
+        selection_bytes = encoded_selection(gpu_selection)
+        files['evidence/gpu_selection.json'] = _bytes_spec(selection_bytes)
     transport = {"schema_version": "colab-sft-bundle-v1", "experiment": "paired-phase2-v1",
                  "resource_only": False, "files": dict(sorted(files.items())),
                  "scope": "Pinned Git source plus exact private HF material; no credentials or model weights.",
@@ -312,6 +317,8 @@ def materialize(source, material, destination, *, provenance):
         target.write_bytes(data)
     (destination / "evidence").mkdir(exist_ok=True)
     (destination / "evidence/input_provenance.json").write_bytes(provenance_bytes)
+    if selection_bytes is not None:
+        (destination / 'evidence/gpu_selection.json').write_bytes(selection_bytes)
     transport_bytes = _encoded(transport)
     (destination / "bundle_manifest.json").write_bytes(transport_bytes)
     transport_sha = hashlib.sha256(transport_bytes).hexdigest()

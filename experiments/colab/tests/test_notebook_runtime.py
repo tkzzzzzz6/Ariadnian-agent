@@ -126,6 +126,12 @@ class NotebookRuntimeTests(unittest.TestCase):
             self.assertFalse(any(p.name=='notebook_session.json' for p in root.rglob('*')))
 
     def test_actual_material_prepare_and_resume_preserve_approval_and_do_not_start_training(self):
+        self.actual_material_prepare_and_resume()
+
+    def test_actual_auto_material_prepare_binds_original_gpu_and_resume_only_observes(self):
+        self.actual_material_prepare_and_resume(automatic=True)
+
+    def actual_material_prepare_and_resume(self, *, automatic=False):
         import notebook_runtime as runtime
         from test_phase2_material import Phase2MaterialTests
         from phase2_material import build_material
@@ -164,14 +170,24 @@ class NotebookRuntimeTests(unittest.TestCase):
         git('remote','set-url','origin','https://github.com/example/experiment.git')
         release=config(code_revision=git('rev-parse','HEAD'),source_dir=str(source),
             material_manifest_sha256=hashlib.sha256((material/'material_manifest.json').read_bytes()).hexdigest())
+        options={}
+        if automatic:
+            from test_auto_pilot import selection
+            release.update(mode='pilot',expected_gpu='auto')
+            options['gpu_selection']=selection()
         def fetch(**kwargs):
             shutil.copytree(material,kwargs['local_dir'],dirs_exist_ok=True)
             return kwargs['local_dir']
         info=SimpleNamespace(id=release['dataset_repo'],sha=release['dataset_revision'],siblings=[
             SimpleNamespace(rfilename=name) for name in json.loads((material/'material_manifest.json').read_text())['files']]+[SimpleNamespace(rfilename='material_manifest.json')])
-        with patch('os.path.ismount',return_value=True),patch('huggingface_hub.snapshot_download',side_effect=fetch), \
+        hardware = patch('hardware_profile.read_gpu',return_value=options.get('gpu_selection',{}).get('observed'))
+        with hardware, patch('os.path.ismount',return_value=True),patch('huggingface_hub.snapshot_download',side_effect=fetch), \
                 patch('huggingface_hub.hf_hub_download',side_effect=fetch),patch('huggingface_hub.HfApi.repo_info',return_value=info):
-            session=runtime.prepare(release,hf_token='unit-private-value',content_root=fixture.base/'content')
+            session=runtime.prepare(release,hf_token='unit-private-value',content_root=fixture.base/'content',**options)
+        if automatic:
+            chosen=session['root']/'evidence/gpu_selection.json'
+            self.assertEqual(json.loads(chosen.read_text(encoding='utf-8')),options['gpu_selection'])
+            self.assertIn('evidence/gpu_selection.json',json.loads((session['root']/'bundle_manifest.json').read_text())['files'])
         self.assertFalse((session['root']/'evidence/tmux_start.json').exists())
         self.assertEqual((session['root']/'inputs/approval.json').read_bytes(),entries['inputs/approval.json'])
         saved=(session['root']/'evidence/notebook_session.json').read_text()
@@ -181,7 +197,8 @@ class NotebookRuntimeTests(unittest.TestCase):
         session['drive_run'].mkdir(parents=True)
         (session['drive_run']/'OWNER.json').write_text(json.dumps({'run_id':session['run_id'],
             'bundle_manifest_sha256':session['release']['sha256']}))
-        with patch('os.path.ismount',return_value=True),patch('huggingface_hub.snapshot_download',side_effect=AssertionError('resume must not redownload')):
+        observed={**options['gpu_selection']['observed'],'free_mib':100} if automatic else None
+        with patch('hardware_profile.read_gpu',return_value=observed),patch('os.path.ismount',return_value=True),patch('huggingface_hub.snapshot_download',side_effect=AssertionError('resume must not redownload')):
             resumed=runtime.prepare(release,resume_run_id=session['run_id'],content_root=fixture.base/'content')
         self.assertTrue(resumed['resumed']);self.assertEqual(resumed['root'],session['root'])
         self.assertFalse((session['root']/'evidence/tmux_start.json').exists())

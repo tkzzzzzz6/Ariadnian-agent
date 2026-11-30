@@ -45,8 +45,12 @@ def validate_release(release, *, require_calibration=True):
             or result.get('model_revision') != MODEL_REVISION):
         raise ValueError('需要固定Git/HF完整commit、材料SHA及本次Gemma模型revision')
     mode, gpu = result.get('mode'), result.get('expected_gpu')
-    if mode not in {'calibration', 'l4_test', 'sft'}:
+    if mode not in {'calibration', 'l4_test', 'sft', 'pilot'}:
         raise ValueError('未知实验模式')
+    if mode == 'pilot' and gpu == 'auto':
+        if result.get('calibration_run') or result.get('calibration_sha256'):
+            raise ValueError('试跑自行校准，不接收旧校准引用')
+        return result
     if mode == 'sft' and require_calibration:
         phase2_job.validate_request(mode, gpu, drive_path(result.get('calibration_run')), result.get('calibration_sha256'))
     else:
@@ -127,7 +131,7 @@ def _checked(session):
     return root
 
 
-def prepare(release, *, resume_run_id=None, hf_token=None, content_root=None):
+def prepare(release, *, resume_run_id=None, hf_token=None, content_root=None, gpu_selection=None):
     config = validate_release(release)
     source = verify_source(config)
     content = Path(content_root) if content_root is not None else Path('/content')
@@ -155,6 +159,8 @@ def prepare(release, *, resume_run_id=None, hf_token=None, content_root=None):
             session[name] = Path(session[name])
         session['resumed'] = True
         _checked(session)
+        if config['mode'] == 'pilot':
+            _selected_gpu(session, require_free=False)
         expected = {'run_id': run_id, 'root': str(root), 'drive_run': str(drive_run),
                     'bundle_manifest_sha256': session['release']['sha256']}
         if (json.loads(claim.read_text()) != expected
@@ -165,11 +171,20 @@ def prepare(release, *, resume_run_id=None, hf_token=None, content_root=None):
         return session
     if root.exists() or drive_run.exists():
         raise ValueError('run已存在；不覆盖旧实验')
+    selection = None
+    if config['mode'] == 'pilot':
+        from hardware_profile import recommend_gpu, validate_selection, verify_selection
+        selection = validate_selection(gpu_selection if gpu_selection is not None else recommend_gpu())
+        if config['expected_gpu'] not in {'auto', selection['expected_gpu']}:
+            raise ValueError('推荐GPU与明确选择不一致')
+        verify_selection(selection)
+    elif gpu_selection is not None:
+        raise ValueError('硬件自动选择仅用于pilot')
     material = download_material(config, content / ('ariadne-material-' + config['dataset_revision']), hf_token=hf_token)
     from phase2_material import materialize
     provenance = {key: config[key] for key in ('code_repo', 'code_revision', 'dataset_repo', 'dataset_revision',
                                               'material_manifest_sha256', 'model_revision')}
-    receipt = materialize(source, material, root, provenance=provenance)
+    receipt = materialize(source, material, root, provenance=provenance, gpu_selection=selection)
     phase2_job.training_preflight(root)
     session = {'run_id': run_id, 'root': root, 'drive_run': drive_run,
                'driver': root / 'experiments/colab/phase2_job.py',
@@ -180,6 +195,18 @@ def prepare(release, *, resume_run_id=None, hf_token=None, content_root=None):
     return session
 
 
+def _selected_gpu(session, *, require_free=True):
+    release = session['release']
+    if release['mode'] != 'pilot':
+        return release['expected_gpu']
+    from hardware_profile import validate_selection, verify_selection
+    selection = validate_selection(json.loads((Path(session['root']) / 'evidence/gpu_selection.json').read_text(encoding='utf-8')))
+    if release['expected_gpu'] not in {'auto', selection['expected_gpu']}:
+        raise ValueError('已绑定硬件与Notebook配置不一致')
+    verify_selection(selection, require_free=require_free)
+    return selection['expected_gpu']
+
+
 def start(session, *, calibration_run=None, calibration_sha256=None):
     root = _checked(session)
     release = dict(session['release'])
@@ -188,7 +215,9 @@ def start(session, *, calibration_run=None, calibration_sha256=None):
             raise ValueError('校准引用已绑定本次准备，不能在启动时替换')
     validate_release(release)
     if session.get('resumed'):
+        _selected_gpu(session, require_free=False)
         return {'status': 'observing_existing_run', 'run_id': session['run_id']}
+    gpu = _selected_gpu(session)
     if (root / 'evidence/tmux_start.json').exists():
         raise ValueError('已经尝试启动；请接回观察，不重复训练')
     env = child_environment()
@@ -196,7 +225,7 @@ def start(session, *, calibration_run=None, calibration_sha256=None):
         subprocess.run(['apt-get', 'update', '-qq'], check=True, timeout=180, env=env)
         subprocess.run(['apt-get', 'install', '-y', '-qq', 'tmux'], check=True, timeout=180, env=env)
     argv = [sys.executable, str(session['driver']), '--action', 'start', '--mode', release['mode'],
-            '--expected-gpu', release['expected_gpu'], '--run-id', session['run_id'], '--drive-run', str(session['drive_run'])]
+            '--expected-gpu', gpu, '--run-id', session['run_id'], '--drive-run', str(session['drive_run'])]
     if release['mode'] == 'sft':
         argv += ['--calibration-run', str(drive_path(release['calibration_run'])),
                  '--calibration-sha256', release['calibration_sha256']]
@@ -204,6 +233,6 @@ def start(session, *, calibration_run=None, calibration_sha256=None):
         argv += ['--allow-license', license_name]
     subprocess.run(argv, check=True, timeout=90, env=env)
     receipt = json.loads((root / 'evidence/tmux_start.json').read_text(encoding='utf-8'))
-    if receipt.get('status') != 'started' or receipt.get('expected_gpu') != release['expected_gpu']:
+    if receipt.get('status') != 'started' or receipt.get('expected_gpu') != gpu:
         raise ValueError('缺少匹配的真实tmux启动收据')
     return receipt

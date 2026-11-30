@@ -4,7 +4,9 @@
 
 ## 当前状态
 
-新入口约49行代码，普通Python模块承担准备、观察和释放。L4试跑、L4 SFT、A100校准和A100 SFT共用实现。当前HF账号ttkqwe123能认证，但创建私有dataset被403拒绝，原因为无该namespace建仓权限。因此先交付可审阅的阻塞模板：`dataset_revision=None`，在任何代码下载或安装前停止，不能当作可运行实验。
+显式入口约49行代码，普通Python模块承担准备、观察和释放。另新增约61行的自动试跑入口，在获取固定公开代码后显示硬件推荐，默认完成校准、资源验证和两步SFT，不连续执行完整两臂训练。它只识别已经分配的GPU，不申请或切换Colab显卡。
+
+当前HF账号ttkqwe123能认证，但创建私有dataset被403拒绝，原因为无该namespace建仓权限。`dataset_revision=None`仍为阻塞模板：显式入口在代码下载前停止；自动入口允许先克隆代码和查看真实硬件，随后在Drive授权、依赖安装、材料下载与训练前停止，不能当作实际试跑完成。
 
 权限补齐后先上传材料、固定真实commit、云端逐文件读回，再生成实际版本入口。旧notebook在替代物可实际下载前保留；五份旧Drive副本的最新字节和执行输出已先作私人备份。替换完成后才移入回收站，不删除历史ZIP、模型、预测、审核或run目录。当前状态见[交付记录](../experiments/results/issue15_thin_20261130/README.md)。
 
@@ -35,6 +37,26 @@
 
 每run工程预算6小时，native gate1800秒；tmux不能防VM回收。同VM接回观察不代表已验证完整optimizer/scheduler/RNG/数据进度跨VM训练恢复。
 
+## 自动识别与推荐
+
+使用新入口或生成器的`--mode pilot --expected-gpu auto`。顺序为固定Git代码→硬件推荐→真实HF版本门→Drive授权→准备与启动→观察→核验后释放。当前策略支持单张A100或L4，其余型号、CPU、多卡或MIG显示原因并停止；H100等其他型号尚未纳入本批验证策略，不能据此判定其硬件性能不足。
+
+| 检查 | 起跑要求或处理 |
+|---|---|
+| 型号及身份 | 唯一物理A100/L4、完整UUID、计算能力≥8.0；A100的MIG必须明确Disabled |
+| 总显存 | ≥22528 MiB；使用实际读数，不把L4标称24GB当作24GiB |
+| 当前可用显存 | ≥21504 MiB；低于门槛停止，不终止其他进程 |
+| CUDA视图 | 独立训练venv中唯一设备、UUID与计算能力一致，CUDA实际总量≥22528MiB且空闲≥21504MiB，执行原生BF16矩阵乘 |
+| 真实负载 | 8K训练/16K推理资源验证通过，再运行原生SWIFT两步门；估算余量不能代替实测 |
+
+两张卡都使用同一8K BF16 LoRA、rank16/alpha32、batch1/累积8、seed17。低显存卡可另做QLoRA探索，自动入口不会修改当前实验配方。L4、本批新入口的端到端适配状态仍以实际试跑收据为准，CPU测试不代表GPU通过。
+
+原始检测、策略版本、推荐profile和配方SHA写入`evidence/gpu_selection.json`并纳入原bundle manifest，随Drive归档保存。启动与安装前重新核对稳定UUID/容量；训练环境再次核对真实CUDA视图。同VM接回只核对原设备身份，不因训练中的空闲显存减少而重新推荐或再次启动。若设备/配置变化，需要新run而非修改旧选择。
+
+CUDA容量不要求与物理FB总量几乎相等：驱动可预留内存，两种读数和差值都会记录。[NVIDIA说明](https://docs.nvidia.com/deploy/nvidia-smi/index.html)区分FB总量与预留；固定[PyTorch2.8源码](https://github.com/pytorch/pytorch/blob/v2.8.0/torch/csrc/cuda/Module.cpp#L981-L1033)提供CUDA UUID与totalGlobalMem属性，用于真实设备绑定。
+
+通用`pilot`固定七阶段为`snapshot_inputs/setup/calibration/seal/prepare/resource/native_gate`。成功封存的pilot可作为后续独立完整SFT的校准引用，导入仍核验完整阶段、原归档SHA、OWNER、来源分区和严格assess/seal。探针只产生独立工程成本及一份完整best，不是正式训练结果或长文能力提升证据。
+
 ## 原实验协议保持
 
 固定google/gemma-4-E2B@433813a669639fd7eaa83155828e9000ed357d53，BF16 LoRA rank16/alpha32、8K、batch1/累积8、seed17。不自动换卡、QLoRA或缩短长文。
@@ -50,9 +72,11 @@ L4试跑：Base96次校准→严格复核与确认封存→128/32配对准备→
 - notebook_lifecycle.py：普通函数观察、完整best验证和幂等收尾。
 - phase2_notebook.py：参数及调用的简短单元格，不内嵌训练或释放算法。
 - phase2_job.py：原阶段、预算、统一测评和Drive封存。
+- hardware_profile.py：GPU检测、固定配方推荐、稳定身份和独立CUDA视图验证。
 
 ```bash
 python experiments/colab/phase2_notebook.py --release RELEASE_LOCK.json --output NEW.ipynb --mode l4_test --expected-gpu L4
+python experiments/colab/phase2_notebook.py --release RELEASE_LOCK.json --output NEW_AUTO.ipynb --mode pilot --expected-gpu auto
 ```
 
 发布锁只有code_repo、code_revision、dataset_repo、dataset_revision、material_manifest_sha256、model_revision六个字段。HF未发布时显式加`--allow-pending-material`生成阻塞模板；不填假revision。SFT尚无真实校准归档时另加`--allow-pending-calibration`。路径、代码或输入变化时生成新锁和新版本，不改写旧计划。

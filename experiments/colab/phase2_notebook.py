@@ -17,7 +17,7 @@ from pathlib import Path
 RELEASE.update(calibration_run=CALIBRATION_RUN, calibration_sha256=CALIBRATION_SHA256)
 if RELEASE['mode'] == 'sft' and (not CALIBRATION_RUN or not re.fullmatch('[a-f0-9]{64}', CALIBRATION_SHA256 or '')):
     raise ValueError('待校准封存：请先填写精确 CALIBRATION_RUN 和 CALIBRATION_SHA256，当前不下载或训练')
-if not isinstance(RELEASE['dataset_revision'], str) or not re.fullmatch('[a-f0-9]{40}', RELEASE['dataset_revision']): raise ValueError('HF材料尚未发布：先补齐私有仓库权限并生成实际完整revision，不下载或训练')
+if RELEASE['mode'] != 'pilot' and (not isinstance(RELEASE['dataset_revision'], str) or not re.fullmatch('[a-f0-9]{40}', RELEASE['dataset_revision'])): raise ValueError('HF材料尚未发布：先补齐私有仓库权限并生成实际完整revision，不下载或训练')
 if not re.fullmatch('[a-f0-9]{40}', RELEASE['code_revision']) or not re.fullmatch(r'https://github\\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\\.git', RELEASE['code_repo']):
     raise ValueError('代码必须是公开 GitHub 地址及完整固定 commit')
 SOURCE = Path('/content') / ('ariadne_code_' + RELEASE['code_revision'])
@@ -31,7 +31,7 @@ head = subprocess.run(['git', '-C', str(SOURCE), 'rev-parse', 'HEAD'], check=Tru
 if head.stdout.strip() != RELEASE['code_revision']:
     raise ValueError('代码 HEAD 与固定版本不匹配')
 subprocess.run(['git', '-C', str(SOURCE), 'diff', '--quiet', 'HEAD', '--'], check=True, timeout=15, env=git_env)
-for name in ('notebook_runtime', 'notebook_lifecycle', 'phase2_material'):
+for name in ('notebook_runtime', 'notebook_lifecycle', 'phase2_material', 'hardware_profile'):
     module = sys.modules.get(name)
     if module is not None and Path(getattr(module, '__file__', '')).resolve() != (SOURCE / 'experiments/colab' / (name + '.py')).resolve():
         raise RuntimeError('kernel 已缓存其他代码版本，请重启 kernel 后再运行本入口')
@@ -39,7 +39,23 @@ RELEASE['source_dir'] = str(SOURCE)
 sys.path.insert(0, str(SOURCE / 'experiments/colab'))
 '''
 
-DEPENDENCIES = '''# 这里只安装下载材料所需的 Hub 客户端；CUDA 训练栈由独立环境安装。
+MATERIAL_CHECK = '''if not isinstance(RELEASE['dataset_revision'], str) or not re.fullmatch('[a-f0-9]{40}', RELEASE['dataset_revision']): raise ValueError('HF材料尚未发布：请先取得真实私有材料 revision，当前只可预览硬件推荐，不下载或训练')
+'''
+
+HARDWARE = '''import json
+from hardware_profile import recommend_gpu, validate_selection
+GPU_SELECTION = None
+if RESUME_RUN_ID:
+    print('同 VM 接回沿用原硬件选择；只核对身份，不按训练中的剩余显存重新推荐。')
+else:
+    GPU_SELECTION = recommend_gpu()
+    print(json.dumps(GPU_SELECTION, ensure_ascii=False, indent=2))
+    validate_selection(GPU_SELECTION)
+    if RELEASE['expected_gpu'] not in ('auto', GPU_SELECTION['expected_gpu']):
+        raise ValueError('实际 GPU 与显式请求不同，未启动实验')
+'''
+
+DEPENDENCIES = MATERIAL_CHECK + '''# 这里只安装下载材料所需的 Hub 客户端；CUDA 训练栈由独立环境安装。
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'huggingface_hub==2.4.0', 'httpx==0.28.1'], check=True, timeout=300, env=git_env)
 '''
 
@@ -86,9 +102,10 @@ def _release(release, *, allow_pending_material=False):
 def build_hub_notebook(release, output, *, mode='l4_test', expected_gpu='L4',
                        calibration_run=None, calibration_sha256=None, allow_pending_calibration=False,allow_pending_material=False):
     release = _release(release,allow_pending_material=allow_pending_material)
-    if (mode not in ('calibration', 'sft', 'l4_test') or expected_gpu not in ('A100', 'L4')
+    if (mode not in ('calibration', 'sft', 'l4_test', 'pilot') or expected_gpu not in ('A100', 'L4', 'auto')
+            or expected_gpu == 'auto' and mode != 'pilot'
             or mode == 'l4_test' and expected_gpu != 'L4'):
-        raise ValueError('校准和 SFT 需明确选择 A100/L4，l4_test 仅允许 L4')
+        raise ValueError('自动显卡只用于 pilot；校准和 SFT 明确选择 A100/L4，l4_test 仅允许 L4')
     pending = mode == 'sft' and calibration_run is None and calibration_sha256 is None
     if mode == 'sft':
         if not (pending and allow_pending_calibration) and (not _sealed_run(calibration_run)
@@ -109,16 +126,21 @@ def build_hub_notebook(release, output, *, mode='l4_test', expected_gpu='L4',
         'l4_test': ('Base 96 次校准 → 封存 → 128/32 数据准备 → 合成 8K/16K 资源验证 → '
                     '8 条真实 long train、完整 32 dev 的原生 MS-SWIFT 两步试跑与完整 best 重载。'
                     '此入口只验证工程流程；不产生正式两臂训练或能力提升结论。'),
+        'pilot': ('识别本 VM 单张 A100/L4 并推荐固定 8K BF16 LoRA 配方 → Base 96 次校准 → '
+                  '封存 → 128/32 数据准备 → 合成 8K/16K 资源验证 → 原生 MS-SWIFT 两步试跑、'
+                  '完整 32 dev 和 best 重载。只执行工程试跑，不连续执行完整两臂 SFT 或公开能力测评。'
+                  '低显存、未知设备、MIG 或实际资源门失败会停止；不自动缩短文本或切换 QLoRA。'),
         'sft': ('重新复核固定校准与人工准入 → 资源门（L4 包括原生两步门）→ '
                 'Base / short / long 的旧 250 与新 150 独立测评。正式两臂各 32 更新，'
                 'seed17、8K BF16 LoRA、batch1/累积8、每两步 dev 选择一份完整 best；两臂从固定 Base 重新加载。')
     }[mode]
     pending_note = '\n**待校准封存，当前不会下载或启动训练。** 请先填写实际成功 run 与归档 SHA。\n' if pending else ''
     if release['dataset_revision'] is None:
-        pending_note += '\n**待HF私有材料发布，仅供审阅入口结构。** 当前没有可下载的材料revision；版本检查会在下载和安装前停止。\n'
+        pending_note += ('\n**待 HF 私有材料发布，目前可先预览真实 GPU 推荐。** 公开代码可固定版本获取；实际材料 revision 缺失时，在 Drive 授权、依赖安装及材料下载前停止。\n'
+                         if mode == 'pilot' else '\n**待HF私有材料发布，仅供审阅入口结构。** 当前没有可下载的材料revision；版本检查会在下载和安装前停止。\n')
     intro = f'''# Gemma Phase 2 · {expected_gpu} · {mode}
 {pending_note}
-GitHub 保存代码，HF 私有材料保存原始数据和审核凭据，Colab 本地盘执行，Drive 保存结果。代码和数据均固定完整 commit；不携带 GitHub 身份。请明确选择 **{expected_gpu}**，使用材料所属账号挂载 Drive。
+GitHub 保存代码，HF 私有材料保存原始数据和审核凭据，Colab 本地盘执行，Drive 保存结果。代码和数据均固定完整 commit；不携带 GitHub 身份。{'选择 GPU 运行时；入口只识别已经分配的显卡，不负责租卡或切换显卡。' if expected_gpu == 'auto' else '请明确选择 **' + expected_gpu + '**。'}使用材料所属账号挂载 Drive。
 
 {workflow}
 
@@ -149,8 +171,21 @@ except Exception:
              cell('code', MONITOR, 'monitor'),
              cell('markdown', '## 7. 检查产物并安全释放\n\n结果在打印的 Drive run。原始输入、日志、预测、报告和轻量归档与完整 best 分别核验。检查完成后将参数格 `RELEASE_RUNTIME=True`，重运行参数格后单独运行下格，及时释放计算时。未知状态、缺失 best、持久化失败不释放；卸载后的重试只接受本地已验证收据。`unassign_requested` 表示 SDK 请求返回，服务端会话消失才证明释放完成。跨 VM 完整 optimizer 恢复尚不能由接回功能保证。\n', 'release-help'),
              cell('code', RELEASE, 'release')]
+    if mode == 'pilot':
+        # 推荐放在授权和材料下载之前；待发布材料也能先看到真实硬件与停止原因。
+        by_tag = {item['metadata']['tags'][0]: item for item in cells}
+        by_tag['code-help']['source'] = ['## 2. 获取固定版本代码\n\n公开仓库只读克隆并核对固定 HEAD，不使用 GitHub 身份。\n']
+        by_tag['mount-help']['source'] = ['## 4. 挂载与材料权限\n\n硬件推荐通过且材料发布后，由本人完成 Google 授权。私有 HF 材料通过 Colab Secrets 的只读 `HF_TOKEN` 下载；令牌不写入日志或 Drive。\n']
+        for tag, number in [('prepare-help', 5), ('start-help', 6), ('monitor-help', 7), ('release-help', 8)]:
+            by_tag[tag]['source'][0] = re.sub(r'^## \d+\.', '## ' + str(number) + '.', by_tag[tag]['source'][0])
+        by_tag['prepare']['source'] = PREPARE.replace('hf_token=HF_TOKEN)', 'hf_token=HF_TOKEN, gpu_selection=GPU_SELECTION)').splitlines(keepends=True)
+        cells = [by_tag[tag] for tag in ('intro', 'parameters-help', 'parameters', 'code-help', 'bootstrap')]
+        cells += [cell('markdown', '## 3. 识别显卡并推荐试跑配置\n\n显示真实 GPU、总/可用显存和固定配方。推荐只是起跑条件；训练环境还会重新核对 CUDA、BF16 与真实资源门。同 VM 接回沿用原选择，不重新启动。\n', 'hardware-help'),
+                  cell('code', HARDWARE, 'hardware'), cell('code', MATERIAL_CHECK, 'material-check')]
+        cells += [by_tag[tag] for tag in ('mount-help', 'mount', 'dependencies', 'prepare-help', 'prepare',
+                                        'start-help', 'start', 'monitor-help', 'monitor', 'release-help', 'release')]
     notebook = {'nbformat': 4, 'nbformat_minor': 5,
-                'metadata': {'accelerator': 'GPU', 'colab': {'gpuType': expected_gpu},
+                'metadata': {'accelerator': 'GPU', 'colab': {} if expected_gpu == 'auto' else {'gpuType': expected_gpu},
                              'kernelspec': {'display_name': 'Python 3', 'name': 'python3'}}, 'cells': cells}
     for item in cells:
         if item['cell_type'] == 'code':
@@ -165,8 +200,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--release', required=True, type=Path, help='固定 GitHub/HF 发布锁 JSON')
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--mode', choices=['calibration', 'sft', 'l4_test'], default='l4_test')
-    parser.add_argument('--expected-gpu', choices=['A100', 'L4'], default='L4')
+    parser.add_argument('--mode', choices=['calibration', 'sft', 'l4_test', 'pilot'], default='l4_test')
+    parser.add_argument('--expected-gpu', choices=['A100', 'L4', 'auto'], default='L4')
     parser.add_argument('--calibration-run')
     parser.add_argument('--calibration-sha256')
     parser.add_argument('--allow-pending-calibration', action='store_true')

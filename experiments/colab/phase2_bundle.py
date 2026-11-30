@@ -17,7 +17,7 @@ PACKAGES = ("experiments/common/ariadne_data", "experiments/ms_swift/cpt",
             "experiments/ms_swift/gemma_eval", "experiments/ms_swift/pilot_eval", "experiments/ms_swift/paired_data")
 COLAB_MODULES = ("bundle", "paired_bundle", "remote_job", "paired_job", "training_audit", "best_checkpoint",
                  "tmux_runner", "evaluation_outcome", "phase2_bundle", "phase2_archive", "phase2_job", "phase2_notebook",
-                 "native_sft_gate", "phase2_material", "notebook_lifecycle", "notebook_runtime")
+                 "native_sft_gate", "phase2_material", "notebook_lifecycle", "notebook_runtime", "hardware_profile")
 EVALUATION_COUNTS = {"calibration": 96, "development": 39, "demonstration": 2, "confirmation": 150}
 _UNSET = object()
 

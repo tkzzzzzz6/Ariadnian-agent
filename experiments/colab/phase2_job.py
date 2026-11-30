@@ -24,7 +24,7 @@ VM_CLAIM = Path('/content/.ariadne_phase2_owner.json')
 
 
 def validate_request(mode, gpu, calibration_run, calibration_sha256):
-    if mode not in {'calibration', 'sft', 'l4_test'} or gpu not in {'A100', 'L4'} or mode == 'l4_test' and gpu != 'L4':
+    if mode not in {'calibration', 'sft', 'l4_test', 'pilot'} or gpu not in {'A100', 'L4'} or mode == 'l4_test' and gpu != 'L4':
         raise ValueError('explicit A100/L4 required; integrated L4 test requires L4')
     if mode != 'sft' and (calibration_run is not None or calibration_sha256 is not None):
         raise ValueError('calibration/test creates its own Base protocol; no prior reference allowed')
@@ -49,6 +49,24 @@ def read(path):
 
 def rows(path):
     return [json.loads(line) for line in Path(path).read_text(encoding='utf-8').splitlines() if line.strip()]
+
+
+def bound_gpu(root, mode, gpu, *, check_hardware=True):
+    """自动选择必须属于原始输入；CLI和supervisor不能绕过Notebook的选择。"""
+    path = root / 'evidence/gpu_selection.json'
+    if mode != 'pilot' and not path.exists():
+        return None
+    from hardware_profile import validate_selection, verify_selection
+    spec = read(root / 'bundle_manifest.json').get('files', {}).get('evidence/gpu_selection.json')
+    if (path.is_symlink() or not spec or not path.is_file()
+            or spec != {'bytes': path.stat().st_size, 'sha256': file_hash(path)}):
+        raise ValueError('pilot requires its original hash-bound GPU selection')
+    selection = validate_selection(read(path))
+    if selection['mode'] != mode or selection['expected_gpu'] != gpu:
+        raise ValueError('mode/GPU differs from the original hardware selection')
+    if check_hardware:
+        verify_selection(selection)
+    return spec['sha256']
 
 
 def claim_runtime(root, drive_run, claim_path=None):
@@ -201,9 +219,9 @@ def import_calibration(root, drive_run, expected_sha):
     request = read(original / 'evidence/phase2_request.json')
     old_state = read(original / 'evidence/supervisor.json')
     required_stages = ['snapshot_inputs', 'setup', 'calibration', 'seal', 'resource']
-    if request.get('mode') == 'l4_test':
+    if request.get('mode') in {'l4_test', 'pilot'}:
         required_stages = ['snapshot_inputs', 'setup', 'calibration', 'seal', 'prepare', 'resource', 'native_gate']
-    if (request.get('mode') not in {'calibration', 'l4_test'} or request.get('drive_run') != str(drive_run)
+    if (request.get('mode') not in {'calibration', 'l4_test', 'pilot'} or request.get('drive_run') != str(drive_run)
             or terminal.get('completed_stages') != required_stages
             or request.get('mode') == 'l4_test' and request.get('expected_gpu') != 'L4'
             or request.get('run_id') != original.name.removeprefix('ariadne_paired_')
@@ -212,6 +230,9 @@ def import_calibration(root, drive_run, expected_sha):
                  'bundle_manifest_sha256': file_hash(original / 'bundle_manifest.json')}
             or any(old_state.get(k) != terminal.get(k) for k in ('status', 'exit_code', 'completed_stages', 'drive_run'))):
         raise ValueError('only original calibration runs may supply the fixed profile')
+    if request['mode'] == 'pilot' and request.get('gpu_selection_sha256') != bound_gpu(
+            original, 'pilot', request['expected_gpu'], check_hardware=False):
+        raise ValueError('pilot calibration hardware identity changed')
     runner.resource_gate(original)
     outputs(root).mkdir(parents=True, exist_ok=True)
     # 改路径不改历史计划：按原路径恢复后重跑原审核/封存，模型不再推理。
@@ -297,7 +318,7 @@ def stage_plan(root, mode, gpu, licenses, calibration_run=None, calibration_sha2
     if mode == 'calibration':
         return result + [('calibration', lambda: calibrate(root)), ('seal', lambda: seal(root)),
                          ('resource', lambda: resource_probe(root))]
-    if mode == 'l4_test':
+    if mode in {'l4_test', 'pilot'}:
         return result + [('calibration', lambda: calibrate(root)), ('seal', lambda: seal(root)),
                          ('prepare', lambda: prepare(root, licenses)), ('resource', lambda: resource_probe(root)),
                          ('native_gate', lambda: native_gate(root, drive_run, licenses))]
@@ -363,9 +384,13 @@ def unconfirmed_workers(root):
 
 def supervise(root, drive_run, mode, gpu, licenses, calibration_run=None, calibration_sha256=None):
     job.verify_bundle(root)
+    # 可用显存变化属于setup阶段失败，必须进入有归档收尾的阶段循环。
+    selection_sha = bound_gpu(root, mode, gpu, check_hardware=False)
     request = {'mode': mode, 'expected_gpu': gpu, 'run_id': root.name.removeprefix('ariadne_paired_'),
         'drive_run': str(drive_run), 'calibration_run': str(calibration_run) if calibration_run else None,
         'calibration_sha256': calibration_sha256, 'licenses': list(licenses)}
+    if selection_sha is not None:
+        request['gpu_selection_sha256'] = selection_sha
     if read(drive_run / 'OWNER.json') != {'run_id': request['run_id'], 'bundle_manifest_sha256': file_hash(root / 'bundle_manifest.json')}:
         raise ValueError('owned Drive run mismatch')
     expected_claim = {'run_id': request['run_id'], 'root': str(root), 'drive_run': str(drive_run),
@@ -467,7 +492,8 @@ def status(root):
 
 def start(root, drive_run, mode, gpu, licenses, calibration_run=None, calibration_sha256=None, *, claim_path=None):
     job.verify_bundle(root)
-    if mode == 'sft':
+    bound_gpu(root, mode, gpu)
+    if mode in {'sft', 'pilot'}:
         training_preflight(root)
     evidence = root / 'evidence'; evidence.mkdir(exist_ok=True)
     name = 'ariadne-phase2-' + root.name.removeprefix('ariadne_paired_')
@@ -510,7 +536,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument('--action', choices=['start', 'supervise', 'status', 'capture', 'snapshot-inputs', 'publish-archive', 'eval-outcome', 'native-gate'], required=True)
     p.add_argument('--run-id', required=True)
-    p.add_argument('--mode', choices=['calibration', 'sft', 'l4_test'], default='calibration')
+    p.add_argument('--mode', choices=['calibration', 'sft', 'l4_test', 'pilot'], default='calibration')
     p.add_argument('--expected-gpu', choices=['A100', 'L4'], default='A100')
     p.add_argument('--drive-run', type=Path)
     p.add_argument('--calibration-run', type=Path)

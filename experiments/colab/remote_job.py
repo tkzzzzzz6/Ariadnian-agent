@@ -122,6 +122,16 @@ def command(root, name, argv, *, timeout=1800, cwd=None):
 def check_gpu(root, *, expected_gpu="A100"):
     if expected_gpu not in {"A100", "L4"}:
         raise ValueError("unsupported explicitly selected GPU")
+    selection_path = root / 'evidence/gpu_selection.json'
+    if selection_path.exists():
+        from hardware_profile import validate_selection, verify_selection
+        selected = validate_selection(json.loads(selection_path.read_text(encoding='utf-8')))
+        if selected['expected_gpu'] != expected_gpu:
+            raise ValueError('GPU differs from the bound selection')
+        observed = verify_selection(selected)
+        write_json(root / 'evidence/gpu.json', {'observed': observed, 'expected': 'one NVIDIA ' + expected_gpu,
+            'gpu_selection_sha256': sha256(selection_path)})
+        return
     result = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"],
                             capture_output=True, text=True, timeout=15, check=True)
     boards = [row for row in result.stdout.splitlines() if row.strip()]
@@ -162,6 +172,9 @@ def setup(root, *, expected_gpu="A100"):
             "torch.cuda.synchronize(); assert y[0,0].item()==16; "
             "print(json.dumps({'torch':torch.__version__,'cuda':torch.version.cuda,'gpu':torch.cuda.get_device_name(0)}))"],
             timeout=120)
+    if (root / 'evidence/gpu_selection.json').exists():
+        command(root, 'selected_gpu_cuda', [python, root / 'experiments/colab/hardware_profile.py',
+            '--cuda-check', root / 'evidence/gpu_selection.json'], timeout=120)
     # This is a separate child because the Colab kernel may have an unrelated Torch install.
     command(root, "model_download", [python, "-c", MODEL_DOWNLOAD], timeout=1800)
 
