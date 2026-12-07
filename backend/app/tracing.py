@@ -125,8 +125,10 @@ class Recorder:
         self.thread_id = thread_id
         self.capture = policy()["capture"]
         self.secrets = _secrets()
-        self.started = time.time()
+        self.started, self._clock = time.time(), time.perf_counter()
         self.last_activity = self.started
+        self._seq = 0
+        self._seq_lock = threading.Lock()
         self.incomplete = False
         self.status = "running"
         self.events: queue.Queue = queue.Queue(maxsize=2048)
@@ -136,6 +138,18 @@ class Recorder:
         self.ready = threading.Event()
         self.writer = threading.Thread(target=self._write, name=f"trace-{self.id[:8]}", daemon=True)
         self.writer.start()
+
+    def now(self, clock: float | None = None) -> float:
+        # Windows Python 3.12 的 time.time() 粒度较粗（约 1~15.6ms），以运行起点墙钟叠加单调计时，避免短调用时间戳折叠或回拨
+        elapsed = (time.perf_counter() if clock is None else clock) - self._clock
+        return self.started + max(0.0, elapsed)
+
+    def next_span_id(self) -> str:
+        # 保留 32 位十六进制格式，前缀带单调序号，确保同一时间戳下 ORDER BY started,id 仍严格按创建顺序排列
+        with self._seq_lock:
+            self._seq += 1
+            seq = self._seq
+        return f"{seq:08x}{uuid.uuid4().hex[8:]}"
 
     def put(self, kind: str, values: tuple):
         with self.count_lock:
@@ -181,7 +195,7 @@ class Recorder:
                         conn.rollback()
                         self.incomplete = True
                 conn.execute("UPDATE runs SET ended=?,status=?,incomplete=?,error=? WHERE id=?",
-                             (getattr(self, "ended", time.time()), self.status, int(self.incomplete), getattr(self, "error", None), self.id))
+                             (getattr(self, "ended", self.now()), self.status, int(self.incomplete), getattr(self, "error", None), self.id))
                 conn.commit()
         except Exception:
             self.incomplete = True
@@ -190,7 +204,7 @@ class Recorder:
 
     def finish(self, status: str, error: str | None = None):
         self.status = status
-        self.ended = time.time()
+        self.ended = self.now()
         self.error = scrub(error, 600, self.secrets) if error else None
         self.closed.set()
         self.put("flush", ())
@@ -253,11 +267,12 @@ def ids() -> tuple[str | None, str | None]:
 class Span:
     def __init__(self, kind: str, name: str, label: str, inputs: Any = None):
         self.recorder = _run.get()
-        self.id = uuid.uuid4().hex
+        self.id = self.recorder.next_span_id() if self.recorder else uuid.uuid4().hex
         parent = _span.get()
         self.parent_id = parent.id if parent else None
         self.kind, self.name, self.label = kind, name, label
-        self.started, self.clock = time.time(), time.perf_counter()
+        self.clock = time.perf_counter()
+        self.started = self.recorder.now(self.clock) if self.recorder else time.time()
         self.status, self.ended, self.duration = "running", None, None
         self.data: dict = {}
         if kind != "node" and parent:
@@ -277,7 +292,7 @@ class Span:
     def save(self):
         if self.recorder:
             try:
-                self.data["updated_at"] = time.time()
+                self.data["updated_at"] = self.recorder.now()
                 self.recorder.last_activity = self.data["updated_at"]
                 self.recorder.put("span", (self.id, self.recorder.id, self.parent_id, self.kind, self.name,
                     scrub(self.label, 180), self.status, self.started, self.ended, self.duration,
@@ -321,8 +336,9 @@ def span(kind: str, name: str, label: str, inputs: Any = None):
         s.status = "done"
     finally:
         _span.reset(token)
-        s.ended = time.time()
-        s.duration = max(0, int((time.perf_counter() - s.clock) * 1000))
+        end_clock = time.perf_counter()
+        s.ended = s.recorder.now(end_clock) if s.recorder else time.time()
+        s.duration = max(0, int((end_clock - s.clock) * 1000))
         s.save()
 
 
@@ -345,7 +361,7 @@ def content(**data):
 def activity():
     """In-memory heartbeat only; never write a row for every streamed token."""
     if r := _run.get():
-        r.last_activity = time.time()
+        r.last_activity = r.now()
 
 
 def snapshot(**data):
@@ -374,7 +390,7 @@ def progress(message: str, **extra):
         # Deliberately ignore draft, paragraphs, streamed tokens and raw results.
         if extra.get("delta") is not None or extra.get("phase") == "token":
             return
-        r.put("event", (r.id, s.id if s else None, time.time(), scrub(message, 500), extra.get("phase")))
+        r.put("event", (r.id, s.id if s else None, r.now(), scrub(message, 500), extra.get("phase")))
         if extra.get("phase") == "error" and s:
             s.data["handled_error"] = scrub(message, 600)
     except Exception:
@@ -551,7 +567,7 @@ def runs(thread_id: str) -> list[dict]:
     if not path().exists():
         return []
     with connect() as conn:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM runs WHERE thread_id=? ORDER BY started DESC LIMIT 100", (thread_id,))]
+        rows = [dict(r) for r in conn.execute("SELECT * FROM runs WHERE thread_id=? ORDER BY started DESC, rowid DESC LIMIT 100", (thread_id,))]
     from .agent.runtime import active
     with _lock:
         live = dict(_live)
@@ -618,7 +634,7 @@ def diagnostic(thread_id: str, run_id: str) -> dict | None:
     r = data["run"]
     with connect() as conn:
         failures = [dict(s) for s in conn.execute("SELECT id,parent_id,kind,name,status,data FROM spans WHERE run_id=? "
-                   "AND (status='error' OR json_extract(data, '$.handled_error') IS NOT NULL) ORDER BY started LIMIT 100", (run_id,))]
+                   "AND (status='error' OR json_extract(data, '$.handled_error') IS NOT NULL) ORDER BY started,id LIMIT 100", (run_id,))]
     for s in failures:
         s["data"] = json.loads(s["data"])
     return {"thread_id": thread_id, "run_id": run_id, "version": r["version"], "status": r["status"],
