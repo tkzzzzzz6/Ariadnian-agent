@@ -294,6 +294,44 @@ def test_global_issue_navigation_finds_call_beyond_first_page(trace_db):
     assert tracing.node_calls("different-task", r.id, node.id) is None
 
 
+def test_span_ordering_and_bounds_stay_deterministic_under_coarse_clock(trace_db, monkeypatch):
+    # 模拟 Windows 粗粒度时钟 tick：所有 Span 与连续运行在相同时间戳下创建时仍须保持先后顺序与合法起止区间
+    monkeypatch.setattr(tracing.time, "time", lambda: 1_700_000_000.0)
+    monkeypatch.setattr(tracing.time, "perf_counter", lambda: 100.0)
+    with recorded() as first_run:
+        with tracing.span("node", "work", "执行"):
+            pass
+    with recorded() as r:
+        with tracing.span("node", "work", "执行") as node:
+            expected_ids = []
+            for i in range(65):
+                with tracing.span("tool", "search", f"检索-{i}") as s:
+                    expected_ids.append(s.id)
+            try:
+                with tracing.span("tool", "penultimate", "倒数第二个失败") as prev_err:
+                    expected_ids.append(prev_err.id)
+                    raise RuntimeError("penultimate failed")
+            except RuntimeError:
+                pass
+            try:
+                with tracing.span("tool", "last", "最后一个失败调用") as target:
+                    expected_ids.append(target.id)
+                    raise RuntimeError("last call failed")
+            except RuntimeError:
+                pass
+    assert [row["id"] for row in tracing.runs(r.thread_id)] == [r.id, first_run.id]
+    assert all(len(sid) == 32 for sid in expected_ids)
+    first_page = tracing.node_calls(r.thread_id, r.id, node.id, offset=0, limit=50)
+    second_page = tracing.node_calls(r.thread_id, r.id, node.id, focus=target.id)
+    assert second_page["offset"] == 50
+    ordered = [s["id"] for s in first_page["spans"]] + [s["id"] for s in second_page["spans"]]
+    assert ordered == expected_ids
+    diag = tracing.diagnostic(r.thread_id, r.id)
+    assert [f["id"] for f in diag["failures"]] == [prev_err.id, target.id]
+    run_row = tracing.read(r.thread_id, r.id)["run"]
+    assert all(run_row["started"] <= s["started"] <= s["ended"] <= run_row["ended"] for s in second_page["spans"])
+
+
 def test_tool_projections_are_valid_bounded_and_opt_in(trace_db):
     @tracing.traced("tool", "检索")
     def search(query):
