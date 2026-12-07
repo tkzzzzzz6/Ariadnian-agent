@@ -1,0 +1,27 @@
+{
+  "schema_version": "phase2-web-auth-notebook-delivery-v1",
+  "release": {
+    "code_repo": "https://github.com/tkzzzzzz6/Ariadnian-agent.git",
+    "code_revision": "aaad29016e131cbb78d3ac41c605615f8e449bc7",
+    "dataset_repo": "ttkqwe123/ariadne-gemma4-phase2-internal",
+    "dataset_revision": null,
+    "material_manifest_sha256": "086c9448f740cf0412250ca7721dcc960bd5fea5299a5f44bbdd7cae84f4bbfe",
+    "model_revision": "433813a669639fd7eaa83155828e9000ed357d53"
+  },
+  "notebook": {
+    "name": "gemma4_phase2_auto_pilot_web_auth_20261130_v1.ipynb",
+    "bytes": 13919,
+    "sha256": "1226dffd4496abdb3fa0bd8cf06c6514de643bbd45095879f251f76f8a71ad12",
+    "code_lines": 63,
+    "maximum_cell_lines": 25,
+    "url": "https://colab.research.google.com/drive/1cNBbioldS6b83jQl8kCew8saHSueJMmQ",
+    "drive_file_id": "1cNBbioldS6b83jQl8kCew8saHSueJMmQ",
+    "shared": false,
+    "cloud_readback_verified": true
+  },
+  "public_clone_verified": true,
+  "committed_source_blobs_verified": 56,
+  "hf_publication": "waiting_for_user_authentication",
+  "gpu_execution_started": false,
+  "old_notebooks_deleted": false
+}

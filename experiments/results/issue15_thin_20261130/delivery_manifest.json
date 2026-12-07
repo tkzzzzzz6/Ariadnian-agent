@@ -1,0 +1,106 @@
+{
+  "schema_version": "phase2-thin-notebook-delivery-v1",
+  "release": {
+    "code_repo": "https://github.com/tkzzzzzz6/Ariadnian-agent.git",
+    "code_revision": "02f66b4b7fd87141ecd44c08ef9a3b275a1593f5",
+    "dataset_repo": "ttkqwe123/ariadne-gemma4-phase2-internal",
+    "dataset_revision": null,
+    "material_manifest_sha256": "086c9448f740cf0412250ca7721dcc960bd5fea5299a5f44bbdd7cae84f4bbfe",
+    "model_revision": "433813a669639fd7eaa83155828e9000ed357d53"
+  },
+  "notebooks": [
+    {
+      "name": "gemma4_phase2_l4_test_hub.ipynb",
+      "mode": "l4_test",
+      "gpu": "L4",
+      "sha256": "7f4376202242a98876fec40c113e5cfea46e3953e5f8013a7b7a16947689ae00",
+      "bytes": 10698,
+      "code_lines": 48,
+      "maximum_cell_lines": 25,
+      "status": "pending_hf_material",
+      "id": "1U_vFapocJD5Nq3ZDZplWBxjn-PiXpZ2P",
+      "url": "https://colab.research.google.com/drive/1U_vFapocJD5Nq3ZDZplWBxjn-PiXpZ2P",
+      "private": true,
+      "cloud_readback_verified": true
+    },
+    {
+      "name": "gemma4_phase2_l4_sft_hub.ipynb",
+      "mode": "sft",
+      "gpu": "L4",
+      "sha256": "c6ad0b97a526c2e415d51e033c0050a1543c007f03f16e974e6fe0e57ddaccc8",
+      "bytes": 10845,
+      "code_lines": 48,
+      "maximum_cell_lines": 25,
+      "status": "pending_hf_material",
+      "id": "1vF02ptflBOL28JZwzWQDhGfKE1PiJ3rp",
+      "url": "https://colab.research.google.com/drive/1vF02ptflBOL28JZwzWQDhGfKE1PiJ3rp",
+      "private": true,
+      "cloud_readback_verified": true
+    },
+    {
+      "name": "gemma4_phase2_a100_calibration_hub.ipynb",
+      "mode": "calibration",
+      "gpu": "A100",
+      "sha256": "18a0adc19ca9e058f1e0fb74479873b638f641865c22ffa484f237a931d87a4c",
+      "bytes": 10549,
+      "code_lines": 48,
+      "maximum_cell_lines": 25,
+      "status": "pending_hf_material",
+      "id": "1RgZElp6Ja-7BbggzZ0TIb3Mw_HunOLOb",
+      "url": "https://colab.research.google.com/drive/1RgZElp6Ja-7BbggzZ0TIb3Mw_HunOLOb",
+      "private": true,
+      "cloud_readback_verified": true
+    },
+    {
+      "name": "gemma4_phase2_a100_sft_hub.ipynb",
+      "mode": "sft",
+      "gpu": "A100",
+      "sha256": "04e5d5e348fd4658a91d740d8aa355133034a8048cb27c25152f5c234d23c31f",
+      "bytes": 10853,
+      "code_lines": 48,
+      "maximum_cell_lines": 25,
+      "status": "pending_hf_material",
+      "id": "1TYLMYBhbaXralReD9mI1RkgHWMXb7Kr1",
+      "url": "https://colab.research.google.com/drive/1TYLMYBhbaXralReD9mI1RkgHWMXb7Kr1",
+      "private": true,
+      "cloud_readback_verified": true
+    }
+  ],
+  "hf_status": "create_denied_http403",
+  "old_notebooks_deleted": false,
+  "old_notebooks_backup": {
+    "id": "1TFQgnJXITwiA_DPGjqFah91MrkdVPiu5",
+    "bytes": 44270,
+    "sha256": "0f92ff9e3e00d736ace8df928d6310f18d2b603f24722dce3841c2ce05933f41",
+    "cloud_readback_verified": true
+  },
+  "validation": {
+    "npm_test": {
+      "backend_passed": 280,
+      "experiments_passed": 475,
+      "frontend_passed": 74
+    },
+    "final_experiments": {
+      "passed": 484,
+      "skipped": 3,
+      "subtests_passed": 175
+    },
+    "vite_build": "passed",
+    "offline_fixture": "passed",
+    "wsl_phase2_job_passed": 21,
+    "public_clone_committed_source_files": 54
+  },
+  "source_published": true,
+  "material_local_verified": true,
+  "material_files": 93,
+  "material_bytes": 81334832,
+  "hf_create_error": {
+    "http_status": 403,
+    "message": "You do not have the rights to create a dataset under the namespace ttkqwe123"
+  },
+  "controller_gpu_runs_started": 0,
+  "quality_improvement_measured": false,
+  "cleanup_status": "old_notebooks_preserved_until_hf_material_is_downloadable",
+  "public_hf_release_approved": false,
+  "pr": "https://github.com/tkzzzzzz6/Ariadnian-agent/pull/16"
+}

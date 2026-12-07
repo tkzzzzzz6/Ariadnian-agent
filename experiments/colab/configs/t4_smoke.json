@@ -1,0 +1,75 @@
+{
+  "recipe": {
+    "schema_version": "cpt-recipe-v1",
+    "model": {
+      "repo": "google/gemma-4-E2B",
+      "revision": "433813a669639fd7eaa83155828e9000ed357d53"
+    },
+    "trainer": {
+      "name": "ms-swift",
+      "version": "4.6.0"
+    },
+    "method": "sft_qlora",
+    "parameters": {
+      "model_type": "gemma4",
+      "torch_dtype": "float32",
+      "fp16": false,
+      "bf16": false,
+      "tuner_type": "lora",
+      "template": "gemma4_nothinking",
+      "use_chat_template": true,
+      "loss_scale": "default",
+      "target_modules": [
+        "all-linear"
+      ],
+      "freeze_vit": true,
+      "freeze_aligner": true,
+      "freeze_llm": false,
+      "strict": true,
+      "truncation_strategy": "delete",
+      "packing": false,
+      "padding_free": false,
+      "streaming": false,
+      "load_args": false,
+      "split_dataset_ratio": 0.0,
+      "max_length": 1024,
+      "lora_rank": 8,
+      "lora_alpha": 16,
+      "per_device_train_batch_size": 1,
+      "per_device_eval_batch_size": 1,
+      "gradient_accumulation_steps": 1,
+      "gradient_checkpointing": true,
+      "learning_rate": 0.0001,
+      "max_steps": 2,
+      "seed": 17,
+      "attn_impl": "sdpa",
+      "report_to": [
+        "none"
+      ],
+      "quant_method": "bnb",
+      "quant_bits": 4,
+      "bnb_4bit_compute_dtype": "float32",
+      "bnb_4bit_quant_type": "nf4",
+      "bnb_4bit_use_double_quant": true,
+      "logging_steps": 1,
+      "save_steps": 1,
+      "eval_steps": 1,
+      "save_total_limit": 1,
+      "data_seed": 17,
+      "save_strategy": "best",
+      "eval_strategy": "steps",
+      "num_train_epochs": 1,
+      "metric_for_best_model": "eval_loss",
+      "greater_is_better": false,
+      "load_best_model_at_end": true,
+      "add_version": false,
+      "save_only_model": false,
+      "use_flash_ckpt": false
+    }
+  },
+  "allow_licenses": [
+    "LicenseRef-Ariadne-Original-AI-Smoke"
+  ],
+  "max_seconds": 900,
+  "reload_seconds": 300
+}

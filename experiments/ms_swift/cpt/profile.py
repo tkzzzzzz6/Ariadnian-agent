@@ -151,7 +151,7 @@ def _stop_owned_process(proc, *, grace_seconds=10):
     return {"forced": forced, "group_alive_after_cleanup": _group_exists(pgid)}
 
 
-def profile_training(plan_path, output, *, execute=False, max_seconds=900, interval=2.0):
+def profile_training(plan_path, output, *, execute=False, max_seconds=900, interval=2.0, echo=False):
     if type(max_seconds) is not int or not 1 <= max_seconds <= 604800:
         raise ValueError("max_seconds must be an integer in [1,604800]")
     if not isinstance(interval, (int, float)) or not math.isfinite(interval) or not 0.25 <= interval <= 60:
@@ -182,6 +182,7 @@ def profile_training(plan_path, output, *, execute=False, max_seconds=900, inter
     # Reconstruct the command here; never execute saved argv or shell strings.
     command = [sys.executable, "-m", "cpt", "run", "--plan", str(plan), "--execute"]
     samples, proc = [], None
+    offsets = {'stdout': 0, 'stderr': 0}
     started = time.monotonic()
     manifest.update(status="starting", command=command)
     write_json(report, manifest)
@@ -200,6 +201,12 @@ def profile_training(plan_path, output, *, execute=False, max_seconds=900, inter
                 sample_file.write(json.dumps(sample, ensure_ascii=False) + "\n")
                 sample_file.flush()
                 code = proc.poll()
+                if echo:
+                    for name, stream in (('stdout', sys.stdout), ('stderr', sys.stderr)):
+                        with (out / f'training.{name}.log').open('rb') as log:
+                            log.seek(offsets[name]); block = log.read(1024 * 1024); offsets[name] = log.tell()
+                        if block:
+                            print(block.decode('utf-8', errors='replace'), end='', file=stream, flush=True)
                 if code is not None:
                     manifest.update(status="process_exited" if code == 0 else "process_failed", returncode=code)
                     break

@@ -280,6 +280,7 @@ docs/ariadne-tables/
 !/experiments/results/**/*report.json
 !/experiments/results/**/*validation.json
 !/experiments/results/**/*.lock.json
+!/experiments/results/issue15_auto_gpu_20261130/delivery.json
 !/experiments/results/paired_pilot_20261108/data_source_lock.json
 !/experiments/results/paired_pilot_20261108/data_mechanical_audit.json
 

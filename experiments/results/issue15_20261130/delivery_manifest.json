@@ -1,0 +1,34 @@
+{
+  "schema_version": "phase2-notebook-delivery-v1",
+  "date_beijing": "2026-11-30",
+  "input_bundle": {
+    "drive_id": "1sJiR_DDvQGuWZCL_rMOU9GEsAw3Kp9s4",
+    "sha256": "c210e9d8abd9d30e2824b8bce5b2e131e0c27893564c71e1364f55209cc3998f",
+    "bytes": 16445590,
+    "cloud_sha256_readback_verified": true,
+    "shared": false
+  },
+  "notebooks": {
+    "calibration_a100": {
+      "url": "https://colab.research.google.com/drive/12LhmtRnD6smm0BsuLzDQUNJ1j9dodG2p",
+      "sha256": "c516c3760a0ccfbf2d99aade4db926401808b4eb8dac7652936a0c86bae6125c"
+    },
+    "calibration_l4": {
+      "url": "https://colab.research.google.com/drive/1uT87Cv3r3OUIMVGJK5TwGmdYtb5UmlM5",
+      "sha256": "d184870ae3f45aa66ea89cdd56f597310f456a92ec00a5ef0f7aa0f8a31afa3b"
+    },
+    "sft_a100": {
+      "url": "https://colab.research.google.com/drive/1Rbioj3y0xMGNtms18W0hQdA-NU8DqrDy",
+      "sha256": "c31b6b83164b79d8826138719e780afffbb8ef4aaa6b10a402eea71666e6bb8b"
+    }
+  },
+  "notebook_cloud_bytes_verified": true,
+  "notebook_line_endings": "LF",
+  "model_calls_executed": 0,
+  "training_updates_executed": 0,
+  "gpu_allocation_attempts": {"A100": 2, "L4": 1, "all_http_status": 503},
+  "last_server_assignments": 0,
+  "public_hf_release_approved": false,
+  "cpt_executed": false,
+  "sft_requires_real_calibration_archive": true
+}
