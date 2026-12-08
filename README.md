@@ -3,11 +3,11 @@
 <p align="center"><img src="./frontend/public/ariadne-512.png" width="128" alt="Ariadne"/></p>
 
 <p align="center">
-  <a href="https://github.com/tkzzzzzz6/Ariadnian-Agent/actions/workflows/ci.yml"><img src="https://github.com/tkzzzzzz6/Ariadnian-Agent/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
-  <a href="https://github.com/tkzzzzzz6/Ariadnian-Agent/releases"><img src="https://img.shields.io/github/v/release/tkzzzzzz6/Ariadnian-Agent?include_prereleases&label=%E4%B8%8B%E8%BD%BD" alt="Release"/></a>
-  <img src="https://img.shields.io/github/last-commit/tkzzzzzz6/Ariadnian-Agent?style=flat&label=%E6%9C%80%E8%BF%91%E6%8F%90%E4%BA%A4" alt="Last commit"/>
-  <img src="https://img.shields.io/badge/LangGraph-1f9c9c?style=flat&logo=langgraph&logoColor=white" alt="LangGraph"/>
-  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat&logo=python&logoColor=white" alt="Python"/>
+  <a href="https://github.com/tkzzzzzz6/Ariadnian-agent/actions/workflows/ci.yml"><img src="https://github.com/tkzzzzzz6/Ariadnian-agent/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://github.com/tkzzzzzz6/Ariadnian-agent/releases"><img src="https://flat.badgen.net/github/release/tkzzzzzz6/Ariadnian-agent/all?label=%E4%B8%8B%E8%BD%BD" alt="Release"/></a>
+  <img src="https://flat.badgen.net/github/last-commit/tkzzzzzz6/Ariadnian-agent/main?label=%E6%9C%80%E8%BF%91%E6%8F%90%E4%BA%A4" alt="Last commit"/>
+  <img src="https://img.shields.io/badge/LangGraph-1f9c9c?style=flat&amp;logo=langgraph&amp;logoColor=white" alt="LangGraph"/>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat&amp;logo=python&amp;logoColor=white" alt="Python"/>
 </p>
 
 **在线体验：[agent.tanke.asia](https://agent.tanke.asia/)** · [通过 Cloudflare Tunnel 开放公网访问](docs/cloudflare-tunnel.md)
@@ -173,7 +173,7 @@ npm run desktop          # 构建前端 → PyInstaller 打包 Python 后端 →
 npm run desktop -- --dev # 不打包，直接用 Electron 窗口运行当前源码（调试用）
 ```
 
-- **下载**：每次发布版本时，CI 会自动打包并上传到 [Releases](https://github.com/tkzzzzzz6/Ariadnian-Agent/releases)，直接下载安装即可。
+- **下载**：每次发布版本时，CI 会自动打包并上传到 [Releases](https://github.com/tkzzzzzz6/Ariadnian-agent/releases)，直接下载安装即可。
 - **产物**（在 `desktop/dist/`）：Windows 为 `Ariadne-Setup-<版本>.exe` 安装程序和免安装 zip；macOS 为 dmg；Linux 为 AppImage。只能打包当前系统的版本，跨平台由 CI 分别打包。
 - **数据位置**：文献库、论文、设置保存在 `%APPDATA%\Ariadne`（macOS 为 `~/Library/Application Support/Ariadne`），卸载或升级都不会删除。日志在其中的 `logs/`（`electron.log`、`server.log`）。它和 `npm run dev` 用的 `backend/data` 是分开的，想沿用已有的文献库，把 `backend/data` 里的文件复制过去即可。
 - **工作方式**：Electron 主进程（`desktop/electron/main.js`）先显示启动页，分配一个空闲端口，启动打包好的后端 `ariadne-server`（`desktop/server.py`，只监听 `127.0.0.1`），等健康检查通过后加载页面。同一时间只运行一个实例；关闭窗口时结束后端，后端也会在 Electron 意外退出后自行退出。外部链接用系统浏览器打开，导出文件弹出「另存为」。
